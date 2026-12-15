@@ -84,6 +84,13 @@ struct Prefill {
   int e_last = 1;  // the set of the chunk enqueued last: the next chunk's lookups go to the other
   std::vector<uint32_t> ids[2];
   PLayer pl[kLayers];
+  // Set only during a packed prefill. The slots have disjoint KV and draft
+  // windows. Only the token-wise projections and FFNs share a matrix.
+  const PackedPrompt* pack = nullptr;
+  int pieces = 0;
+  SampleOut* results = nullptr;
+  bool replaying = false;
+  int piece_rows(int i) const { return replaying && pack[i].rows > kReplay ? kReplay : pack[i].rows; }
 };
 
 }  // namespace model::detail

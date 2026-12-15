@@ -2,6 +2,7 @@
 // single-pass mHC, Attention, Indexer, Compressor, MoE, Engram, ParallelHead); docs/engine.md has the
 // per-step sequence and where each collective sits.
 #include "model/model.h"
+#include "projection.cuh"
 
 #include <algorithm>
 #include <climits>
@@ -22,6 +23,19 @@
 namespace model {
 
 using namespace detail;
+
+// The specializations require Pico's TP=4 tile layout and split counts.
+static_assert(kDim == 5120 && kQLora == 1280 && kOPart == 2048 && dsk::kLowRows == 8);
+static_assert(kQaPart % 8 == 0 && kKvPart % 8 == 0 && kQ % 8 == 0 && kIdxQ % 8 == 0);
+// Enable selected paths at graph capture. Bit 0 is wo_b, bit 1 is wq_b,
+// bit 2 is wq_a/wkv. The original paths remain the default.
+static int gb10_proj() {
+  static const int bits = [] {
+    const char* v = std::getenv("DSGB10_PTX_PROJ");
+    return v ? std::atoi(v) : 0;
+  }();
+  return bits;
+}
 
 namespace {
 
@@ -312,7 +326,12 @@ Model::Impl::Impl(int r, const Options& op) : rank(r), opt(op) {
   samp_ctr = dalloc<uint32_t>(1);
   for (auto& e : ev_beg) CUDA_CHECK(cudaEventCreate(&e));
   for (auto& e : ev_end) CUDA_CHECK(cudaEventCreate(&e));
-  for (auto& e : ev_pf) CUDA_CHECK(cudaEventCreate(&e));
+  for (auto& e : ev_pf) {
+    // The end of the prefill body is a good point to wake the host just
+    // before sampling. Keep timestamps enabled for the existing timings.
+    const bool block = &e == &ev_pf[2] && getenv("DSGB10_PF_BLOCK") && atoi(getenv("DSGB10_PF_BLOCK")) == 1;
+    CUDA_CHECK(cudaEventCreateWithFlags(&e, block ? cudaEventBlockingSync : cudaEventDefault));
+  }
   for (auto& e : ev_mark) CUDA_CHECK(cudaEventCreate(&e));
 
   for (int e = 0; e < 2; ++e) {
@@ -337,6 +356,7 @@ Model::Impl::~Impl() {
   for (auto& g : graphs) cudaGraphExecDestroy(g.second);
   cudaStreamDestroy(sa);
   cudaStreamDestroy(sb);
+  if (connector_st) cudaStreamDestroy(connector_st);
 }
 
 void Model::Impl::dump(Sink* sink, int L, const char* name, int pos0, int R, const void* dev, size_t row_bytes) {
@@ -532,6 +552,16 @@ void Model::Impl::bind(dsw::WeightFile& wf, comm::Ring& ring) {
   if (opt.n_layers > opt.first_layer)
     std::printf("moe: the experts' scale codes, %.1f MiB: %.2f %% of their 32-scale groups coded\n", code_bytes / 1048576.0,
                 100 * code_share / (opt.n_layers - opt.first_layer));
+  if (const char* lp = getenv("DSGB10_LOOP_ADAPTER")) {
+    if (lp[0]) loop.load(lp, rank);
+    if (const char* v = getenv("DSGB10_LOOP_OVERLAP"); loop.loaded && v && *v) {
+      if (v[0] < '0' || v[0] > '3' || v[1]) die("DSGB10_LOOP_OVERLAP expects a mask from 0 to 3");
+      loop_overlap = v[0] - '0';
+      if (loop_overlap & kEarlyConnector)
+        CUDA_CHECK(cudaStreamCreateWithFlags(&connector_st, cudaStreamNonBlocking));
+      if (rank == 0) std::printf("model: DSGB10_LOOP_OVERLAP=%u (solo R7, 2..6 rows)\n", loop_overlap);
+    }
+  }
   bound = true;
 }
 
@@ -712,12 +742,17 @@ void Model::Impl::project(const bf16* stream, int L, int h, int R) {
 // On entry yraw holds hc_pre(x, pre_mix) before attn_norm (the previous FFN's allreduce_hc made it).
 // The attention's mix partials ride its all-gather instead (allgather_attn_mix), which comes early enough
 // for the mixes to be worked out on the side stream (ops::mix_ranks) before its all-reduce needs them.
-void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink* sink, int pos0) {
+void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink* sink, int pos0, bool pass2,
+                            bool side_save) {
   const LayerW& w = lw[L];
   project(x, L, 0, R);
   // attn_norm + wq_a + wkv of this rank in one launch (CTA 0 also writes the normed input y);
-  // the compressor's slice, then all into the full rows by one fused all-gather
-  const int ncomp = kv_src(L) ? (ratio_of(L) > 1 ? 2 : 1) : 0;
+  // Pass 2 (G1 Read-Only KV): skip wkv and kv_write completely; skip indexers (G3 Frozen Top-K).
+  const int ncomp = (!pass2 && kv_src(L)) ? (ratio_of(L) > 1 ? 2 : 1) : 0;
+  const int nseg_a = pass2 ? 1 : 2;
+  const bool run_idx = idx_src(L) && !pass2;
+  const int nseg_q = run_idx ? 2 : 1;
+  const bool want_ql = pass2 && (L == 24 || L == 28 || L == 32);
   bf16* pqa = reinterpret_cast<bf16*>(pack);
   bf16* pkv = pqa + (size_t)R * kQaPart;
   float* pck = reinterpret_cast<float*>(pkv + (size_t)R * kKvPart);
@@ -729,26 +764,29 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
   if (lx & 1) {  // exact: the fused kernels of a step of at most 8 rows, in two groups
     for (int r0 = 0; r0 < R; r0 += dsk::kLowRows) {
       const dsk::Fp8Seg g[2] = {{w.wqa, w.sqa, pqa + (size_t)r0 * kQaPart, kQaPart}, {w.wkv, w.skv, pkv + (size_t)r0 * kKvPart, kKvPart}};
-      dsk::gemv_fp8_norm(yraw + (size_t)r0 * kDim, w.attn_norm, kNormEps, std::min<int>(dsk::kLowRows, R - r0), g, 2, kDim, c8k, st,
+      dsk::gemv_fp8_norm(yraw + (size_t)r0 * kDim, w.attn_norm, kNormEps, std::min<int>(dsk::kLowRows, R - r0), g, nseg_a, kDim, c8k, st,
                          y + (size_t)r0 * kDim);
     }
   } else if ((wx & 65) == 65) {  // exact wide: the 16-row GEMV's sums, one read of the weights
     dsk::rmsnorm(yraw, w.attn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(c8k, R));
-    dsk::gemv_fp8_rows(yq, ys, R, seg, 2, kDim, c8k, st);
+    dsk::gemv_fp8_rows(yq, ys, R, seg, nseg_a, kDim, c8k, st);
   } else if (wx & 1) {  // exact: the 16-row GEMV in groups
     dsk::rmsnorm(yraw, w.attn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(c8k, R));
     for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
       const dsk::Fp8Seg g[2] = {{w.wqa, w.sqa, pqa + (size_t)r0 * kQaPart, kQaPart}, {w.wkv, w.skv, pkv + (size_t)r0 * kKvPart, kKvPart}};
-      dsk::gemv_fp8_multi(yq + (size_t)r0 * kDim, ys + (size_t)r0 * (kDim / 32), std::min(kDecodeRows, R - r0), g, 2, kDim, c8k, st);
+      dsk::gemv_fp8_multi(yq + (size_t)r0 * kDim, ys + (size_t)r0 * (kDim / 32), std::min(kDecodeRows, R - r0), g, nseg_a, kDim, c8k, st);
     }
   } else if (wide) {
     dsk::rmsnorm(yraw, w.attn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(c8k, R));
-    dsk::gemm_fp8_p(yq, ys, R, seg, 2, kDim, st);
+    dsk::gemm_fp8_p(yq, ys, R, seg, nseg_a, kDim, st);
   } else if (R > dsk::kLowRows && unfused16()) {  // night: 9..16 rows: norm once, then the plain r16 GEMV (same bits)
     dsk::rmsnorm(yraw, w.attn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(c8k, R));
-    dsk::gemv_fp8_multi(yq, ys, R, seg, 2, kDim, c8k, st);  // c8k: the fused call's split-K, same bits
+    dsk::gemv_fp8_multi(yq, ys, R, seg, nseg_a, kDim, c8k, st);  // c8k: the fused call's split-K, same bits
+  } else if (R >= 3 && R <= 8 && (gb10_proj() & 4)) {
+    dsk::rmsnorm(yraw, w.attn_norm, R, kDim, kNormEps, y, yq, ys, st, 256);
+    dsk::gb10::launch<5120>(yq, ys, R, seg, nseg_a, st);
   } else {
-    dsk::gemv_fp8_norm(yraw, w.attn_norm, kNormEps, R, seg, 2, kDim, c8k, st, y);
+    dsk::gemv_fp8_norm(yraw, w.attn_norm, kNormEps, R, seg, nseg_a, kDim, c8k, st, y);
   }
   if (dumps) dump(sink, L, "attn_in", pos0, R, y, kDim * 2);
   if (ncomp) {  // this rank's 128 rows of the compressor's wkv (and wgate)
@@ -757,11 +795,11 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
       attn::compressor_project_rows(U(y) + (size_t)r0 * kDim, cw, 0, kCompPart, pck + (size_t)r0 * kCompPart,
                                     pcs + (size_t)r0 * kCompPart, std::min(kDecodeRows, R - r0), true, st);
   }
-  if (idx_src(L)) {  // the indexer's head weights need only y
+  if (run_idx) {  // the indexer's head weights need only y
     fork(sb);
     attn::gemv_bf16(U(y), R, kDim, U(w.ix_wproj), nullptr, kIdxHeads, kIdxHeads, wproj, nullptr, true, sb);
   }
-  l2pf(2, L, R);
+  l2pf(2, L, R, pass2);
   join(sa);  // the mix partials
   ops::allgather_attn_mix(ch, pack, R, ncomp, hc_chunks, attn::hc_chunks(0, kDim), qa, kvx, ckvf, cscf, amix, st);
   fork(sa);
@@ -769,54 +807,69 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
   // window KV and compressed KV on the side; q_norm + wq_b (+ the indexer's wq_b) in one launch
   const float2* tab = L < 2 ? rope_plain : rope_yarn;
   const attn::Window win = step_win(L);
-  fork(sb);
-  attn::kv_write(U(kvx), U(w.kv_norm), pos_d, tab, win, nullptr, R, sb, R > kDecodeRows ? &in_d->rows : nullptr);
-  if (ncomp) {
-    const int k = kv_slot(L);
-    const attn::CompressorWeights cw{ratio_of(L), nullptr, nullptr, U(w.c_norm), U(w.c_wk), U(w.c_knorm)};
-    // the carry keeps a call's last 16 rows: wide64 steps emit in groups of kDecodeRows rows, in row order (a
-    // session split between two groups is two calls, as two steps)
-    for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
-      attn::CompressorCarry ca = step_carry(k);
-      attn::Compressed cc = step_ckv(k);
-      attn::IndexKeys ck = step_keys(k);
-      if (ca.slot) ca.slot += r0;
-      if (cc.slot) cc.slot += r0;
-      if (ck.slot) ck.slot += r0;
-      attn::compressor_emit(ckvf + (size_t)r0 * kHead, cscf + (size_t)r0 * kHead, pos_d + r0, std::min(kDecodeRows, R - r0),
-                            cw, ca, rope_yarn, cc, ck, nullptr, 0, sb, R > kDecodeRows ? &in_d->rows : nullptr, r0);
+  if (!pass2) {
+    fork(sb);
+    attn::kv_write(U(kvx), U(w.kv_norm), pos_d, tab, win, nullptr, R, sb, R > kDecodeRows ? &in_d->rows : nullptr);
+    if (ncomp) {
+      const int k = kv_slot(L);
+      const attn::CompressorWeights cw{ratio_of(L), nullptr, nullptr, U(w.c_norm), U(w.c_wk), U(w.c_knorm)};
+      for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
+        attn::CompressorCarry ca = step_carry(k);
+        attn::Compressed cc = step_ckv(k);
+        attn::IndexKeys ck = step_keys(k);
+        if (ca.slot) ca.slot += r0;
+        if (cc.slot) cc.slot += r0;
+        if (ck.slot) ck.slot += r0;
+        attn::compressor_emit(ckvf + (size_t)r0 * kHead, cscf + (size_t)r0 * kHead, pos_d + r0, std::min(kDecodeRows, R - r0),
+                              cw, ca, rope_yarn, cc, ck, nullptr, 0, sb, R > kDecodeRows ? &in_d->rows : nullptr, r0);
+      }
+      if (mh_on && ncomp == 2 && R > kDecodeRows) spec_copy_save(k, R, sb);  // copy drafts (spec.h): for the carries
     }
-    if (mh_on && ncomp == 2 && R > kDecodeRows) spec_copy_save(k, R, sb);  // copy drafts (spec.h): for the carries
   }
   const dsk::Fp8Seg qseg[2] = {{w.wqb, w.sqb, q, kQ}, {w.ix_wqb, w.ix_sqb, iqpre, kIdxQ}};
   if (lx & 1) {
     for (int r0 = 0; r0 < R; r0 += dsk::kLowRows) {
       const dsk::Fp8Seg g[2] = {{w.wqb, w.sqb, q + (size_t)r0 * kQ, kQ}, {w.ix_wqb, w.ix_sqb, iqpre + (size_t)r0 * kIdxQ, kIdxQ}};
-      dsk::gemv_fp8_norm(qa + (size_t)r0 * kQLora, w.q_norm, kNormEps, std::min<int>(dsk::kLowRows, R - r0), g, idx_src(L) ? 2 : 1,
-                         kQLora, c8k, st);
+      dsk::gemv_fp8_norm(qa + (size_t)r0 * kQLora, w.q_norm, kNormEps, std::min<int>(dsk::kLowRows, R - r0), g, nseg_q,
+                         kQLora, c8k, st, want_ql ? (o + (size_t)r0 * kQLora) : nullptr);
     }
   } else if ((wx & 65) == 65) {  // exact wide
     dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, o, oq, os, st, norm_nt(c8k, R));
-    dsk::gemv_fp8_rows(oq, os, R, qseg, idx_src(L) ? 2 : 1, kQLora, c8k, st);
+    dsk::gemv_fp8_rows(oq, os, R, qseg, nseg_q, kQLora, c8k, st);
   } else if (wx & 1) {
     dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, o, oq, os, st, norm_nt(c8k, R));
     for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
       const dsk::Fp8Seg g[2] = {{w.wqb, w.sqb, q + (size_t)r0 * kQ, kQ}, {w.ix_wqb, w.ix_sqb, iqpre + (size_t)r0 * kIdxQ, kIdxQ}};
       dsk::gemv_fp8_multi(oq + (size_t)r0 * kQLora, os + (size_t)r0 * (kQLora / 32), std::min(kDecodeRows, R - r0), g,
-                          idx_src(L) ? 2 : 1, kQLora, c8k, st);
+                          nseg_q, kQLora, c8k, st);
     }
   } else if (wide) {
     dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, o, oq, os, st, norm_nt(c8k, R));
-    dsk::gemm_fp8_p(oq, os, R, qseg, idx_src(L) ? 2 : 1, kQLora, st);
+    dsk::gemm_fp8_p(oq, os, R, qseg, nseg_q, kQLora, st);
   } else if (R > dsk::kLowRows && unfused16()) {  // night: wq_b's input normed once (oq/os are free until wo_a)
     dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, o, oq, os, st, norm_nt(c8k, R));  // o: scratch for the bf16 copy
-    dsk::gemv_fp8_multi(oq, os, R, qseg, idx_src(L) ? 2 : 1, kQLora, c8k, st);
+    dsk::gemv_fp8_multi(oq, os, R, qseg, nseg_q, kQLora, c8k, st);
+  } else if (R >= 2 && R <= 8 && (gb10_proj() & 2)) {
+    // Preserve the fused norm's 8-warp reduction. oq/os are free until wo_a.
+    dsk::rmsnorm(qa, w.q_norm, R, kQLora, kNormEps, o, oq, os, st, 256);
+    dsk::gb10::launch<1280>(oq, os, R, qseg, nseg_q, st);
   } else {
-    dsk::gemv_fp8_norm(qa, w.q_norm, kNormEps, R, qseg, idx_src(L) ? 2 : 1, kQLora, c8k, st);
+    dsk::gemv_fp8_norm(qa, w.q_norm, kNormEps, R, qseg, nseg_q, kQLora, c8k, st, want_ql ? o : nullptr);
   }
-  l2pf(3, L, R);
-  join(sb);
-  if (idx_src(L)) {
+  if (!pass2 && loop.active_for(R, batch_cap) && L >= LoopAdapter::kCoreStart) {
+    if (side_save) {
+      // Sparse attention only reads q. The existing join(sa) below precedes any reuse of q.
+      fork(sa);
+      loop.save_q_pe(L, R, q, sa);
+    } else {
+      loop.save_q_pe(L, R, q, st);
+    }
+  }
+  if (want_ql) loop.apply_wq_b_nope(L, R, o, q, st);
+  if (pass2) loop.restore_q_pe(L, R, q, st);
+  l2pf(3, L, R, pass2);
+  if (!pass2) join(sb);
+  if (run_idx) {
     indexer(L, R, ctx);
     if (dumps) dump(sink, L, "index_topk", pos0, R, topk[idx_slot(L)], kIdxTopk * 4);
     if (dumps && L == 20) dump(sink, L, "pool", pos0, R, pool, kPoolBlocks * 4);
@@ -829,8 +882,17 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
                     attn::AttnScratch{po, pml, kMaxSplits}, st, true);
   // output projections; wo_b is row-parallel: partial sums, all-reduced in fp32 in rank order, then
   // hc_post into mid and the FFN's collapse (by attn_pre) in the same kernel
+  const bool do_wob_lora = pass2 && L >= LoopAdapter::kCoreStart && L < LoopAdapter::kCoreEnd;
+  bf16* wo_out = do_wob_lora ? loop.wo_bf16 : nullptr;
+  auto wob_lora_s1 = [&] {
+    if (do_wob_lora) {
+      fork(sb);
+      loop.apply_wo_b_stage1(L, R, loop.wo_bf16, sb);
+    }
+  };
   if ((wx & 66) == 66) {  // exact wide: wo_a and wo_b with the 16-row kernels' sums, one read of the weights
-    dsk::gemv_woa_rows(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, cwoa, st, oq, os);
+    dsk::gemv_woa_rows(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, wo_out, cwoa, st, oq, os);
+    wob_lora_s1();
     const dsk::Fp8Seg bseg{w.wob, w.sob, part, kDim};
     dsk::GemvCfg cb = c8;
     cb.mt = wide_mt();
@@ -840,21 +902,33 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
     const int kDecodeRows = wide ? model::kDecodeRows : dsk::kLowRows;  // the group
     for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
       const int m = std::min(kDecodeRows, R - r0);
-      dsk::gemv_woa(o + r0 * ostride, m, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, cwoa, false, st,
-                    oq + (size_t)r0 * kOPart, os + (size_t)r0 * (kOPart / 32));
+      dsk::gemv_woa(o + r0 * ostride, m, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, wo_out ? wo_out + (size_t)r0 * kOPart : nullptr,
+                    cwoa, false, st, oq + (size_t)r0 * kOPart, os + (size_t)r0 * (kOPart / 32));
     }
+    wob_lora_s1();
     for (int r0 = 0; r0 < R; r0 += kDecodeRows)
       dsk::gemv_fp8(oq + (size_t)r0 * kOPart, os + (size_t)r0 * (kOPart / 32), std::min(kDecodeRows, R - r0), w.wob, w.sob,
                     kDim, kOPart, part + (size_t)r0 * kDim, c8, st);
   } else if (wide) {
-    dsk::gemm_woa_p(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, oq, os, st);
+    dsk::gemm_woa_p(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, wo_out, oq, os, st);
+    wob_lora_s1();
     const dsk::Fp8Seg bseg{w.wob, w.sob, part, kDim};
     dsk::gemm_fp8_p(oq, os, R, &bseg, 1, kOPart, st);
   } else {
-    dsk::gemv_woa(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, cwoa, false, st, oq, os);
-    dsk::gemv_fp8(oq, os, R, w.wob, w.sob, kDim, kOPart, part, c8, st);
+    dsk::gemv_woa(o, R, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, wo_out, cwoa, false, st, oq, os);
+    wob_lora_s1();
+    if (R <= 8 && (gb10_proj() & 1)) {
+      const dsk::Fp8Seg seg{w.wob, w.sob, part, kDim};
+      dsk::gb10::launch<2048>(oq, os, R, &seg, 1, st);
+    } else {
+      dsk::gemv_fp8(oq, os, R, w.wob, w.sob, kDim, kOPart, part, c8, st);
+    }
   }
-  l2pf(4, L, R);
+  if (do_wob_lora) {
+    join(sb);
+    loop.apply_wo_b_stage2(L, R, part, st);
+  }
+  l2pf(4, L, R, pass2);
   join(sa);
   if (wide_ar() && R >= ar_bulk_min(1)) {  // bulk all-reduce + the separate kernels (same bits)
     comm::allreduce_bulk_bf16(ch, part, sub, (size_t)R * kDim, st);
@@ -878,14 +952,15 @@ void Model::Impl::attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink
 
 // Options::l2pf (kernels/l2pf.cu): while the window's collective (1, 2, 4) or the attention (3) leaves DRAM idle, a
 // paced prefetch into L2 of the weights layer L's step reads next, on sc. It writes nothing the model reads.
-void Model::Impl::l2pf(int win, int L, int R) {
+void Model::Impl::l2pf(int win, int L, int R, bool pass2) {
   if (!sc || L >= opt.n_layers) return;
   const LayerW& w = lw[L];
   auto s8 = [](int N, int K) { return (size_t)((N + 31) / 32) * (K / 32); };  // an f8 tensor's scales
-  const size_t ix = idx_src(L) ? (size_t)kIdxQ * kQLora : 0;
+  const size_t kv_sz = pass2 ? 0 : (size_t)kKvPart * kDim;
+  const size_t ix = (!pass2 && idx_src(L)) ? (size_t)kIdxQ * kQLora : 0;
   const dsk::L2pfTarget t[dsk::kL2pfTargets] = {
       {{w.wqa, w.sqa, w.wkv, w.skv},
-       {(size_t)kQaPart * kDim, s8(kQaPart, kDim), (size_t)kKvPart * kDim, s8(kKvPart, kDim)}},
+       {(size_t)kQaPart * kDim, s8(kQaPart, kDim), kv_sz, kv_sz ? s8(kKvPart, kDim) : 0}},
       {{w.wqb, w.sqb, w.ix_wqb, w.ix_sqb}, {(size_t)kQ * kQLora, s8(kQ, kQLora), ix, ix ? s8(kIdxQ, kQLora) : 0}},
       {{w.woa, w.soa}, {(size_t)kOPart * kWoaK, s8(kOPart, kWoaK)}},
       {{w.wob, w.sob}, {(size_t)kDim * kOPart, s8(kDim, kOPart)}},
@@ -902,8 +977,11 @@ void Model::Impl::l2pf(int win, int L, int R) {
 // ---- FFN ----------------------------------------------------------------------------------------
 
 // On entry yraw holds hc_pre(mid, attn_pre) before ffn_norm.
-void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
+void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0, bool pass2) {
   const LayerW& w = lw[L];
+  const bool do_sh_lora = pass2 && L >= LoopAdapter::kCoreStart && L < LoopAdapter::kCoreEnd;
+  dsk::MoeWeights mw = w.moe;
+  if (do_sh_lora) mw.sh_dw1 = loop.sh_dw1, mw.sh_dw3 = loop.sh_dw3, mw.sh_h_out = loop.sh_h_out;
   float* next_pm = pm[(L + 1) & 1];
   project(mid, L, 1, R);
   ops::mix_allreduce(ch, hc_chunks, attn::hc_chunks(0, kDim), R, w.hc_scale[1], w.hc_base[1], next_pm, f_post, f_comb,
@@ -912,27 +990,43 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
     dsk::rmsnorm(yraw, w.ffn_norm, R, kDim, kNormEps, y, nullptr, nullptr, st);
     dump(sink, L, "ffn_in", pos0, R, y, kDim * 2);
   }
-  // ffn_norm + the router's 384 logits in one launch (CTA 0 also quantises the normed input for the
-  // experts); the MoE runs the top-6 selection itself
   const bool wide = R > kDecodeRows;
   const int wx = wide ? wide_exact() : 0;
   const int* osess = oea_solo() ? nullptr : in_d->sess;  // exact: no re-routing of one session's rows
   const int lx = R > dsk::kLowRows && !wide ? r16_exact() : 0;
-  // the wide step's shared expert beside the gate and the router (side stream sb), whenever the wide
-  // MoE (moe_prefill) runs; not with DSGB10_WIDE_EXACT's decode MoE (bit 8), which computes the shared expert itself
   const bool wsh = wide && !(wx & 8) && wide_sh();
+  bool sh_on_sb = false;
+  auto sh_lora_side = [&] {
+    if (do_sh_lora) {
+      fork(sb);
+      loop.compute_sh_w13(L, R, y, sb);
+      sh_on_sb = true;
+    }
+  };
   auto shared_side = [&] {
-    fork(sb);
+    if (!sh_on_sb) fork(sb);
     dsk::MoePCfg sh;
     sh.phases = 2;
-    dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, w.moe, moe_pws, ymoe, sb, sh);
+    dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, mw, moe_pws, ymoe, sb, sh);
+    sh_on_sb = false;  // wide_sh() joins sb before phases 8|16
   };
-  if (lx & 4) {  // exact: the fused gate of a step of at most 8 rows, in two groups
+  if (do_sh_lora && !wide && !(wx & 4)) {
+    dsk::rmsnorm(yraw, w.ffn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(cgate, R));
+    sh_lora_side();
+    if (lx & 4) {
+      for (int r0 = 0; r0 < R; r0 += dsk::kLowRows)
+        dsk::gemv_bf16(y + (size_t)r0 * kDim, std::min<int>(dsk::kLowRows, R - r0), w.gate, kExperts, kDim,
+                       gl + (size_t)r0 * kExperts, nullptr, cgate, false, st);
+    } else {
+      dsk::gemv_bf16(y, R, w.gate, kExperts, kDim, gl, nullptr, cgate, false, st);
+    }
+  } else if (lx & 4) {  // exact: the fused gate of a step of at most 8 rows, in two groups
     for (int r0 = 0; r0 < R; r0 += dsk::kLowRows)
       dsk::gemv_bf16_norm(yraw + (size_t)r0 * kDim, w.ffn_norm, kNormEps, std::min<int>(dsk::kLowRows, R - r0), w.gate, kExperts, kDim,
                           gl + (size_t)r0 * kExperts, nullptr, cgate, st, yq + (size_t)r0 * kDim, ys + (size_t)r0 * (kDim / 32));
   } else if (wx & 4) {  // exact: the gate's 16-row GEMV in groups
     dsk::rmsnorm(yraw, w.ffn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(cgate, R));
+    sh_lora_side();
     if (wsh) shared_side();
     if (wx & 64) {  // exact wide: one read of the gate
       dsk::gemv_bf16_rows(y, R, w.gate, kExperts, kDim, gl, cgate, st);
@@ -943,6 +1037,7 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
     }
   } else if (wide) {  // wide64: the gate as a GEMM, then router_topk and the grouped prefill MoE (one read of the union)
     dsk::rmsnorm(yraw, w.ffn_norm, R, kDim, kNormEps, y, yq, ys, st, norm_nt(cgate, R));
+    sh_lora_side();
     if (wsh) shared_side();
     dsk::gemm_bf16_p(y, R, w.gate, kExperts, kDim, gl, st);
   } else if (R > dsk::kLowRows && unfused16()) {  // night: the gate on the normed rows (y is free after the attention)
@@ -953,8 +1048,9 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
   }
   if (!wide && gate_sep == 1 && R >= gate_sep_lo && R <= gate_sep_hi) k_gate_sep<<<R, 128, 0, st>>>(gl, nullptr);  // WOA
   if (route_shift) route_rotate<<<R, 128, 0, st>>>(gl, route_shift, route_group);  // bench only
+  if (sh_on_sb) { join(sb); sh_on_sb = false; }
   if ((wx & 72) == 72) {  // exact wide: the decode MoE's sums over the whole step's union, every expert read once
-    static const std::pair<int, int> oea = [] {  // the wide step's re-routing (lossy), as the plain wide body below
+    static const std::pair<int, int> oea = [] {
       int k0 = 0, kp = 0, mr = 0;
       if (const char* e = getenv("DSGB10_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
       else if (const char* e2 = getenv("DSGB10_OEA")) std::sscanf(e2, "%d,%d,%d", &k0, &kp, &mr);
@@ -965,20 +1061,24 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
                            &in_d->rows);
     else
       dsk::router_topk(gl, w.gate_bias, R, kExperts, ridx, rwts, kRouteScale, st);
-    dsk::moe_rows(yq, ys, R, ridx, rwts, w.moe, moe_pws, ymoe, st, wide_gq());
+    dsk::moe_rows(yq, ys, R, ridx, rwts, mw, moe_pws, ymoe, st, wide_gq());
   } else if ((wx | lx) & 8) {  // exact: the decode MoE (its own top-6) in groups of 16 (wide) or 8 rows: each group reads its experts
     const int kDecodeRows = wide ? model::kDecodeRows : dsk::kLowRows;  // the group
     for (int r0 = 0; r0 < R; r0 += kDecodeRows) {
       const int m = std::min(kDecodeRows, R - r0);
       dsk::MoeCfg mc{};
       mc.down = m == 1 ? 2 : 4;
+      dsk::MoeWeights mwg = mw;
+      if (do_sh_lora) {
+        mwg.sh_dw1 = loop.sh_dw1 + (size_t)r0 * kInterPart;
+        mwg.sh_dw3 = loop.sh_dw3 + (size_t)r0 * kInterPart;
+        mwg.sh_h_out = loop.sh_h_out + (size_t)r0 * kInterPart;
+      }
       dsk::moe_routed(yq + (size_t)r0 * kDim, ys + (size_t)r0 * (kDim / 32), m, gl + (size_t)r0 * kExperts, w.gate_bias, kExperts,
-                      kRouteScale, w.moe, moe_ws, ymoe + (size_t)r0 * kDim, mc, st, ridx + (size_t)r0 * kTopK,
+                      kRouteScale, mwg, moe_ws, ymoe + (size_t)r0 * kDim, mc, st, ridx + (size_t)r0 * kTopK,
                       rwts + (size_t)r0 * kTopK, osess, &in_d->rows, r0);
     }
   } else if (wide) {
-    // wide64: DSGB10_WIDE_OEA=K0,KP (default: DSGB10_OEA's K0,KP when that is set) re-routes the wide step's rows
-    // toward the batch's core experts (lossy, as DSGB10_OEA in moe_routed)
     static const std::pair<int, int> oea = [] {
       int k0 = 0, kp = 0, mr = 0;
       if (const char* e = getenv("DSGB10_WIDE_OEA")) std::sscanf(e, "%d,%d", &k0, &kp);
@@ -993,21 +1093,22 @@ void Model::Impl::ffn(int L, int R, bool dumps, Sink* sink, int pos0) {
     if (wide_sh()) {  // bucketing + routed up, the shared expert's join, then down (+ combine)
       dsk::MoePCfg mc;
       mc.phases = 1 | 4;
-      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, w.moe, moe_pws, ymoe, st, mc);
+      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, mw, moe_pws, ymoe, st, mc);
       join(sb);
       mc.phases = 8 | 16;
-      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, w.moe, moe_pws, ymoe, st, mc);
+      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, mw, moe_pws, ymoe, st, mc);
     } else {
-      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, w.moe, moe_pws, ymoe, st);
+      dsk::moe_prefill(yq, ys, R, ridx, rwts, kExperts, mw, moe_pws, ymoe, st);
     }
   } else {
     dsk::MoeCfg mc{};
     mc.down = R == 1 ? 2 : 4;
-    dsk::moe_routed(yq, ys, R, gl, w.gate_bias, kExperts, kRouteScale, w.moe, moe_ws, ymoe, mc, st, ridx, rwts, osess,
+    dsk::moe_routed(yq, ys, R, gl, w.gate_bias, kExperts, kRouteScale, mw, moe_ws, ymoe, mc, st, ridx, rwts, osess,
                     &in_d->rows);
   }
+  if (do_sh_lora) loop.apply_sh_w2(L, R, ymoe, st);
   if (route_ring) k_route_copy<<<1, 128, 0, st>>>(ridx, in_d, L, route_ring);
-  l2pf(1, L + 1, R);
+  l2pf(1, L + 1, R, pass2);
   join(sa);  // the mixes
   // the experts' partial sums all-reduced, hc_post into the next block's input, and its collapse
   if (wide_ar() && R >= ar_bulk_min(0)) {  // bulk all-reduce + the separate kernels (same bits)
@@ -1434,6 +1535,11 @@ void Model::Impl::forward_rows(int R, int ctx, uint32_t flags, Sink* sink, int p
   ops::embed(embed, tok_d, R, x, pm[0], st);
   // Each sublayer starts from yraw, its input collapsed by the pre mix but not yet normed: the
   // all-reduce kernel ending the previous sublayer makes it; here only where the stream changed since.
+  const bool do_loop = loop.active_for(R, batch_cap) && opt.first_layer == 0 && opt.n_layers == kLayers;
+  // Solo speculative graphs only. At one row the extra stream work slowed four-rank decode.
+  const unsigned overlap = do_loop && mh_on && !batch_cap && R >= 2 && R <= 6 ? loop_overlap : 0;
+  const bool early_connector = overlap & kEarlyConnector;
+  const bool side_save = overlap & kSideSave;
   for (int L = opt.first_layer; L < opt.n_layers; ++L) {
     bool fresh = L == opt.first_layer;
     if (inj && L > 0) {  // golden block inputs
@@ -1446,10 +1552,49 @@ void Model::Impl::forward_rows(int R, int ctx, uint32_t flags, Sink* sink, int p
       if (dumps) dump(sink, L, "engram_out", pos0, R, x, kHcDim * 2);
       fresh = true;
     }
-    if (mh_on && L >= kSpecLayer0) spec_hidden(L, R);  // DSpark's main_hidden: the layer's input stream
+    if (mh_on && L >= kSpecLayer0 && (!do_loop || loop.spec_p1)) spec_hidden(L, R);
     if (fresh) attn::hc_pre(U(x), pm[L & 1], R, nullptr, U(yraw), nullptr, st);
-    attention(L, R, ctx, dumps, sub_in, sink, pos0);
-    ffn(L, R, dumps, sink, pos0);
+    attention(L, R, ctx, dumps, sub_in, sink, pos0, false, side_save);
+    ffn(L, R, dumps, sink, pos0, false);
+    if (do_loop) {
+      const size_t xbytes = (size_t)R * kHcDim * 2;
+      if (L == 23) {
+        CUDA_CHECK(cudaMemcpyAsync(loop.tap_h23, x, xbytes, cudaMemcpyDeviceToDevice, st));
+        CUDA_CHECK(cudaMemcpyAsync(loop.saved_pre24, pm[0], (size_t)R * kHc * 4, cudaMemcpyDeviceToDevice, st));
+      } else if (L == 27) {
+        CUDA_CHECK(cudaMemcpyAsync(loop.tap_h27, x, xbytes, cudaMemcpyDeviceToDevice, st));
+      } else if (L == 31) {
+        CUDA_CHECK(cudaMemcpyAsync(loop.tap_h31, x, xbytes, cudaMemcpyDeviceToDevice, st));
+      } else if (L == 35) {
+        CUDA_CHECK(cudaMemcpyAsync(loop.tap_h35, x, xbytes, cudaMemcpyDeviceToDevice, st));
+        if (early_connector) {
+          // No pass-one layer uses the adapter's LoRA scratch. Keep x live through layer 39.
+          fork(connector_st);
+          loop.prepare_connector(R, connector_st);
+        }
+      } else if (L == 39 && loop.alpha < 1.0f) {
+        CUDA_CHECK(cudaMemcpyAsync(loop.p1_x, x, xbytes, cudaMemcpyDeviceToDevice, st));
+      }
+    }
+  }
+  if (do_loop) {
+    if (sc) join(sc);
+    if (early_connector) {
+      join(connector_st);
+      loop.finish_connector(R, x, st);
+    } else {
+      loop.run_connector(R, x, st);
+    }
+    attn::hc_pre(U(x), loop.saved_pre24, R, nullptr, U(yraw), nullptr, st);
+    for (int L = LoopAdapter::kCoreStart; L < LoopAdapter::kCodaEnd; ++L) {
+      if (mh_on && L >= kSpecLayer0 && !loop.spec_p1) spec_hidden(L, R);
+      attention(L, R, ctx, false, false, nullptr, pos0, true);
+      ffn(L, R, false, nullptr, pos0, true);
+    }
+    if (loop.alpha < 1.0f) {
+      loop.blend_x(R, loop.p1_x, x, st);
+      attn::hc_pre(U(x), pm[0], R, nullptr, U(yraw), nullptr, st);
+    }
   }
   if (sc) join(sc);
   // final norm (fused into the vocab-split head; yraw is the final collapse) and the sampling

@@ -263,6 +263,7 @@ __device__ __forceinline__ uint4 rmsnorm8(const uint4& xv, const uint4& wv, floa
 // = scores / (sum + 1e-20) * route_scale. Results in lanes 0..5 (id, weight); E <= 512. The logits
 // come from an earlier kernel and are read through L2. Every load goes out before any math: one
 // round trip, not one per group of 32 experts (that was 10 us of moe_up's start at one row).
+template <bool UseRedux = false>
 __device__ __forceinline__ void router_row(const float* logits, const float* bias, int E, float route_scale, int& id_out,
                                            float& w_out) {
   constexpr int kPer = 16;
@@ -291,11 +292,20 @@ __device__ __forceinline__ void router_row(const float* logits, const float* bia
     for (int j = 0; j < kPer; ++j)
       if (key[j] > bv) bv = key[j], bj = j;
     int be = bv == -INFINITY ? 1 << 30 : lane + 32 * bj;
+    if constexpr (UseRedux) {
+      // Warp integer REDUX on an order-preserving FP32 key. bv cannot be NaN
+      // (the strict comparison above ignores NaNs). Equal signed zeros tie.
+      const unsigned raw = bv == 0.f ? 0u : __float_as_uint(bv);
+      const unsigned keybits = raw ^ (raw >> 31 ? 0xffffffffu : 0x80000000u);
+      const unsigned best = __reduce_max_sync(0xffffffffu, keybits);
+      be = __reduce_min_sync(0xffffffffu, keybits == best ? be : 1 << 30);
+    } else {
 #pragma unroll
-    for (int o = 16; o > 0; o >>= 1) {
-      const float ov = __shfl_xor_sync(0xffffffffu, bv, o);
-      const int oe = __shfl_xor_sync(0xffffffffu, be, o);
-      if (ov > bv || (ov == bv && oe < be)) bv = ov, be = oe;
+      for (int o = 16; o > 0; o >>= 1) {
+        const float ov = __shfl_xor_sync(0xffffffffu, bv, o);
+        const int oe = __shfl_xor_sync(0xffffffffu, be, o);
+        if (ov > bv || (ov == bv && oe < be)) bv = ov, be = oe;
+      }
     }
     ids[k] = be;
     float s = 0.f;

@@ -463,8 +463,30 @@ __global__ void k_probe_out(const ops::StepIn* in, const dspark::ProbeOut* p, op
 struct PfGroup {
   int pos, rows, owner, row;  // row: the group's first in its owner's block
   int snap;                   // >= 0: the last group before this snapshot
+  int piece = -1;             // packed prefill: index of the request
+  int local = 0;              // its position in that request
 };
-std::vector<PfGroup> pf_groups(int a, int M, int rq, std::vector<int> snaps, int& per_rank) {
+std::vector<PfGroup> pf_groups(int a, int M, const Prefill& pf, std::vector<int> snaps, int& per_rank) {
+  const int rq = pf.rq;
+  if (pf.pack) {
+    // Every packed request fits inside one draft window. Cut groups at
+    // rank and request boundaries. The all-gather uses flattened row
+    // numbers, but the draft module must see each request's local positions.
+    std::vector<PfGroup> g;
+    int p = 0;
+    for (int i = 0; i < pf.pieces; ++i) {
+      const int start = p, end = p + pf.piece_rows(i);
+      const int base = pf.pack[i].start + pf.pack[i].rows - pf.piece_rows(i);
+      while (p < end) {
+        const int r = p / rq;
+        const int n = std::min({dspark::kMaxAcc, end - p, (r + 1) * rq - p});
+        g.push_back({p, n, r, p % rq, -1, i, base + p - start});
+        p += n;
+      }
+    }
+    per_rank = rq;
+    return g;
+  }
   std::sort(snaps.begin(), snaps.end());
   std::vector<std::array<int, 3>> ranges;  // [lo, hi), the snapshot after it (-1: none)
   for (int s : snaps)
@@ -912,7 +934,7 @@ void Model::Impl::spec_prefill_hidden(int L, int a, int M, const std::vector<int
   Spec& sp = *spec;
   const Prefill& p = *pf;
   int C;
-  const auto gs = pf_groups(a, M, p.rq, snaps, C);
+  const auto gs = pf_groups(a, M, p, snaps, C);
   if (C > sp.pf_rows || (int)gs.size() > sp.pf_groups) {  // more rows than room for
     sync();
     cudaFree(sp.pf_mh);
@@ -942,14 +964,18 @@ void Model::Impl::spec_prefill_accept(int a, int M, int handle, const std::vecto
   }
   Spec& sp = *spec;
   int C;
-  const auto gs = pf_groups(a, M, pf->rq, snaps, C);
+  const auto gs = pf_groups(a, M, *pf, snaps, C);
   const comm::AgSeg seg{sp.pf_mh + (size_t)rank * C * dspark::kMainK, sp.pf_mh, (size_t)C * dspark::kMainK * 2};
   comm::allgather_multi(ch, &seg, 1, st);
-  for (size_t i = 0; i < gs.size(); ++i) sp.pf_acc_h[2 * i] = gs[i].rows, sp.pf_acc_h[2 * i + 1] = gs[i].pos;
+  for (size_t i = 0; i < gs.size(); ++i) {
+    sp.pf_acc_h[2 * i] = gs[i].rows;
+    sp.pf_acc_h[2 * i + 1] = gs[i].piece >= 0 ? gs[i].local : gs[i].pos;
+  }
   // pinned staging: the next chunk's prefill() drains before it is written again
   CUDA_CHECK(cudaMemcpyAsync(sp.pf_acc, sp.pf_acc_h, gs.size() * 8, cudaMemcpyHostToDevice, st));
   for (size_t i = 0; i < gs.size(); ++i) {
     const PfGroup& g = gs[i];
+    if (g.piece >= 0) use_slot(pf->pack[g.piece].slot);
     sp.draft->accept(sp.pf_mh + ((size_t)g.owner * C + g.row) * dspark::kMainK, sp.pf_acc + 2 * i,
                      sp.pf_acc + 2 * i + 1, st);
     if (g.snap >= 0) state_snap_spec(handle, g.snap);  // a snapshot's windows
@@ -1140,7 +1166,9 @@ cudaGraphExec_t Model::Impl::spec_batch_graph(int ctx, bool cg) {
     CUDA_CHECK(cudaStreamBeginCaptureToGraph(st, cp.conditional.phGraph_out[b], nullptr, nullptr, 0, mode));
     g_xbody = b >= pb;  // copy drafts: the exact kernels (DSGB10_NORM_EXACT, DSGB10_WIDE_EXACT) in these bodies only
     g_ctail = copyt;
+    batch_cap = true;
     forward_rows(R, ctx, 0, nullptr, 0);
+    batch_cap = false;
     g_xbody = false, g_ctail = false;
     // the verdicts, per entry: the sampler's grid by the body's rows (16 rows: the launch of before wide64)
     ops::sample(ch, logits, kVocabPart * rank, in_d, ctl_h, out_h, fb, samp_ctr, st, sp.ss,

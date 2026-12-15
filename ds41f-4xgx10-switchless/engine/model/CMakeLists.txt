@@ -1,4 +1,4 @@
-add_library(dsmodel STATIC model.cu ops.cu fused.cu sample.cu prefill.cu state.cu spec.cu wave_probe.cu spill.cpp)
+add_library(dsmodel STATIC model.cu ops.cu fused.cu sample.cu prefill.cu state.cu spec.cu wave_probe.cu spill.cpp loop_adapter.cu)
 target_include_directories(dsmodel PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(dsmodel PUBLIC dsattn dsk_kernels dsgb10_comm engram dsw_loader dspark)
 
@@ -16,3 +16,7 @@ option(DSGB10_NVTX "NVTX ranges in the model and the server, for nsys" OFF)
 if(DSGB10_NVTX)
   target_compile_definitions(dsmodel PUBLIC DSGB10_NVTX)
 endif()
+
+add_executable(loop_adapter_test tests/loop_adapter_test.cu)
+target_include_directories(loop_adapter_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(loop_adapter_test dsmodel)

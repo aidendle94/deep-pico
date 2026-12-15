@@ -94,7 +94,36 @@ class CopyIndex {
     }
     prev_.resize(n, -1);
     const uint32_t mask = (uint32_t)head_.size() - 1;
-    for (int e = std::max(n_, kGram - 1); e < n; ++e) {
+    int e = std::max(n_, kGram - 1);
+#if defined(__aarch64__) && defined(__GNUC__)
+    // Hash adjacent grams independently. Keep the insertion order and the exact
+    // scalar hash, including bucket collisions and the skipped image separators.
+    // Reserve bit 31 as a separator flag only for tables that do not need it.
+    using U4 = uint32_t __attribute__((vector_size(16)));
+    constexpr int block = 12;
+    for (; mask < 0x80000000u && n - e >= block; e += block) {
+      alignas(16) uint32_t slots[block];
+      for (int j = 0; j < block; j += 4) {
+        U4 h = {2166136261u, 2166136261u, 2166136261u, 2166136261u}, invalid = {};
+        for (int i = 0; i < kGram; ++i) {
+          U4 ids;
+          std::memcpy(&ids, c + e - kGram + 1 + j + i, sizeof(ids));
+          invalid |= ids;
+          h = (h ^ ids) * 16777619u;
+          h ^= h >> 15;
+        }
+        h = (h & mask) | (invalid & 0x80000000u);
+        std::memcpy(slots + j, &h, sizeof(h));
+      }
+      for (int j = 0; j < block; ++j) {
+        const uint32_t h = slots[j];
+        if (h & 0x80000000u) continue;
+        prev_[e + j] = head_[h];
+        head_[h] = e + j;
+      }
+    }
+#endif
+    for (; e < n; ++e) {
       const int32_t* g = c + e - kGram + 1;
       if ((g[0] | g[1] | g[2] | g[3]) < 0) continue;  // image positions, separators
       const uint32_t h = hash(g) & mask;

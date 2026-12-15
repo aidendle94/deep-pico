@@ -103,6 +103,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -565,6 +566,35 @@ void mem_report(int rank, const char* when) {
               when, dfree / 1073741824.0, mem_available() / 1073741824.0, resident() / 1073741824.0);
 }
 
+// On unified-memory hosts the NFS server's page cache for its peers' shards
+// counts against cudaMemGetInfo. Once all ranks have bound the model the peers
+// will not read these files again. Advise only named, regular sibling files,
+// never the local weights, Engram files, or the system's general page cache.
+void release_exports(int rank, const std::string& weights) {
+  const std::string key = "DSGB10_RELEASE_PEERS_" + std::to_string(rank);
+  const char* peers = std::getenv(key.c_str());
+  if (!peers || !*peers) return;
+  const std::filesystem::path local(weights);
+  auto name = [](int r) { return "rank" + std::to_string(r) + ".dsw"; };
+  if (local.filename() != name(rank)) return;
+  const double t = now_s();
+  int n = 0;
+  for (int r = 0; r < comm::kRanks; ++r) {
+    if (r == rank || !std::strchr(peers, '0' + r)) continue;
+    const auto file = local.parent_path() / name(r);
+    const int fd = open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    struct stat sb{};
+    int err = 0;
+    if (fd < 0 || fstat(fd, &sb) != 0) err = errno;
+    else if (!S_ISREG(sb.st_mode)) err = EINVAL;
+    else err = posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    if (fd >= 0) close(fd);
+    if (err) std::fprintf(stderr, "rank %d: cannot release peer %d file cache: %s\n", rank, r, std::strerror(err));
+    else ++n;
+  }
+  std::printf("rank %d: requested release of %d exported weight file caches in %.3f s\n", rank, n, now_s() - t);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -622,6 +652,7 @@ int main(int argc, char** argv) {
   const dsw::LoadStats ls = wf.load(lo);
   std::printf("rank %d: %.2f GiB of weights in %.1f s (%.2f GB/s)\n", a.rank, ls.bytes / 1073741824.0, ls.seconds, ls.gbps);
   m.bind(wf, ring);
+  if (a.mode == "serve") release_exports(a.rank, a.weights);
   if (ring2) m.bind_ring2(*ring2);
   // --draft-weights: another drafter's mtp.* (same shapes and formats) from its own rank file; embed and head
   // stay the model's. Drafts change the speed, never the tokens.
@@ -654,6 +685,13 @@ int main(int argc, char** argv) {
     sc.shard[1] = a.shard[1];
     sc.cpu = 9;
     sc.cache_bytes = (size_t)a.engram_cache_mib << 20;
+    // Stay hot for a burst of reads, then let the existing futex wake the
+    // worker. A long prefill can go hundreds of ms without a lookup.
+    if (const char* us = std::getenv("DSGB10_ENGRAM_SPIN_US")) {
+      char* end = nullptr;
+      const long v = std::strtol(us, &end, 10);
+      if (end != us && !*end && v >= 0 && v <= 1000000) sc.spin_us = (int)v;
+    }
     sc.read_batch = a.engram_read_batch;  // the fleet file's, for this rank's SSD
     store = std::make_unique<engram::Store>(sc, *emap);
     m.set_engram(emap.get(), store.get());

@@ -41,6 +41,17 @@ namespace model {
 
 using namespace detail;
 
+// DSGB10_FAST_PROJ=1 enables the small projection kernels on this rank at startup.
+static void project_bf16(const bf16* x, int n, const uint8_t* w, int cols, float* y, bool round, cudaStream_t st) {
+  static const bool fast = [] {
+    const char* v = std::getenv("DSGB10_FAST_PROJ");
+    return v && v[0] == '1' && v[1] == 0;
+  }();
+  if (fast && dsk::project_bf16_p(x, n, w, cols, kDim, y, round, st)) return;
+  dsk::gemm_bf16_p(x, n, w, cols, kDim, y, st);
+  if (round) ops::round_bf16(y, (size_t)n * cols, st);
+}
+
 void Model::Impl::prefill_alloc(comm::Ring* ring) {
   if (pf) return;
   dsk::prefill_tune_env(rank);  // DSGB10_PF_TUNE
@@ -71,7 +82,8 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
   p.qa = dalloc<bf16>((size_t)M4 * kQLora);
   p.kvx = dalloc<bf16>((size_t)M4 * kHead);
   p.qr = dalloc<bf16>((size_t)M * kQLora);
-  p.q = dalloc<bf16>((size_t)M * kQ);
+  // Between layers 19 and 20 this buffer is also the local replay staging area.
+  p.q = dalloc<bf16>(std::max((size_t)M * kQ, (size_t)Q * kCedRow / sizeof(bf16)));
   p.o = dalloc<bf16>((size_t)M * kQ);
   p.ckvf = dalloc<float>((size_t)M4 * kHead);
   p.cscf = dalloc<float>((size_t)M4 * kHead);
@@ -85,9 +97,9 @@ void Model::Impl::prefill_alloc(comm::Ring* ring) {
   p.os = dalloc<uint8_t>((size_t)M * kOPart / 32);
   p.oqa = dalloc<uint8_t>((size_t)M4 * kOPart);
   p.osa = dalloc<uint8_t>((size_t)M4 * kOPart / 32);
-  p.gath = dalloc<uint8_t>((size_t)kRanks * kDim * 2);
-  p.lin_kv = dalloc<uint8_t>((size_t)(M + 127) * kHead);
-  p.lin_sc = dalloc<uint8_t>((size_t)(M + 127) * kHead / 32);
+  p.gath = dalloc<uint8_t>((size_t)comm::kMaxAgSegs * kRanks * kDim * 2);
+  p.lin_kv = dalloc<uint8_t>((size_t)(M + 127 * nslots) * kHead);
+  p.lin_sc = dalloc<uint8_t>((size_t)(M + 127 * nslots) * kHead / 32);
   p.tok = dalloc<int>(M);
   p.pos = dalloc<int>(M);
   p.ridx = dalloc<int>((size_t)M4 * kTopK);
@@ -286,9 +298,20 @@ void Model::Impl::prefill_engram(int a, int M, int set) {
   for (int i = 2 * set; i < 2 * set + 2; ++i)
     while (__atomic_load_n(&p.e_done[i], __ATOMIC_ACQUIRE) < p.e_wait[i]) {
     }
-  if ((int)hist.size() < a + M) die("prefill: Engram lookups for [%d, %d) with %zu tokens", a, a + M, hist.size());
   p.ids[set].resize((size_t)M * 2 * kEngramCols);
-  engram::hash_positions(*emap, hist.data(), nullptr, a, M, p.ids[set].data());
+  if (p.pack) {
+    // Hash in each request's own history, never across a boundary.
+    size_t off = 0;
+    for (int i = 0; i < p.pieces; ++i) {
+      const PackedPrompt& f = p.pack[i];
+      use_slot(f.slot);
+      engram::hash_positions(*emap, hist.data(), nullptr, f.start, f.rows, p.ids[set].data() + off);
+      off += (size_t)f.rows * 2 * kEngramCols;
+    }
+  } else {
+    if ((int)hist.size() < a + M) die("prefill: Engram lookups for [%d, %d) with %zu tokens", a, a + M, hist.size());
+    engram::hash_positions(*emap, hist.data(), nullptr, a, M, p.ids[set].data());
+  }
   for (int e = 0; e < 2; ++e) {
     engram::CellMap cm;
     cm.build(store->split(), e, p.ids[set].data(), M);
@@ -374,23 +397,45 @@ void Model::Impl::index_p(int L, int a, int M) {
   if (n > 0) {
     const dsk::Fp8Seg qs{w.ix_wqb, w.ix_sqb, p.iq, kIdxQ};
     dsk::gemm_fp8_p(p.qq + (size_t)r0 * kQLora, p.qs + (size_t)r0 * kQLora / 32, n, &qs, 1, kQLora, st);
-    dsk::gemm_bf16_p(p.y, n, w.p_wproj, kIdxHeads, kDim, p.wpf, st);
-    ops::round_bf16(p.wpf, (size_t)n * kIdxHeads, st);  // a bf16 F.linear, as the decode step's
-    const attn::IndexKeys ik = kvs[kv_slot(kv_source(L))].keys();
-    if (reindex(L)) {  // layer 20's pool: a CTA per (2048 positions, row)
-      attn::IndexScan sc;
-      sc.blocks = p.pool;
-      sc.nblocks = kPoolBlocks;
-      const attn::IndexSel top{kIdxTopk, p.topk_mine, p.topkey, kIdxTopk};
-      attn::index_fused(U(p.iq), p.wpf, p.pos + r0, rope_yarn, n, ratio, ik, sc, kPoolBlocks * 8, p.keys,
-                        kPoolBlocks * 8, nullptr, 0, top, attn::IndexSel{}, p.counters, false, st);
-    } else {  // every position so far: the prefill scan, a CTA per 256 positions and rows, in batches of rows
-      const int max_scan =
-          std::min(kstride, ((a + M) / ratio + attn::kScoreAlign) / attn::kScoreAlign * attn::kScoreAlign);
-      const attn::IndexQ q{p.iqf, p.iqsc, p.iqw};
-      attn::index_q_prep(U(p.iq), p.wpf, p.pos + r0, rope_yarn, q, nullptr, n, st);
-      dsk::index_topk_p(q, p.pos + r0, n, ratio, ik, max_scan, kIdxBatch, p.keys, kstride, kIdxTopk, p.topk_mine,
-                        p.topkey, L == 20 ? p.bkeys : nullptr, kPoolBlocks, p.pool, p.poolkey, st);
+    project_bf16(p.y, n, w.p_wproj, kIdxHeads, p.wpf, true, st);
+    // The queries share a projection. Key selection stays inside the
+    // sequence, including the candidate pool reused across index layers.
+    auto select = [&](int j, int rows, int end) {
+      const attn::IndexKeys ik = kvs[kv_slot(kv_source(L))].keys();
+      const auto* iq = U(p.iq) + (size_t)j * kIdxQ;
+      const float* wp = p.wpf + (size_t)j * kIdxHeads;
+      const int* pos = p.pos + r0 + j;
+      int* mine = p.topk_mine + (size_t)j * kIdxTopk;
+      int* pool = p.pool + (size_t)j * kPoolBlocks;
+      if (reindex(L)) {
+        attn::IndexScan sc;
+        sc.blocks = pool;
+        sc.nblocks = kPoolBlocks;
+        const attn::IndexSel top{kIdxTopk, mine, p.topkey, kIdxTopk};
+        attn::index_fused(iq, wp, pos, rope_yarn, rows, ratio, ik, sc, kPoolBlocks * 8, p.keys,
+                          kPoolBlocks * 8, nullptr, 0, top, attn::IndexSel{}, p.counters, false, st);
+      } else {
+        const int max_scan =
+            std::min(kstride, (end / ratio + attn::kScoreAlign) / attn::kScoreAlign * attn::kScoreAlign);
+        const attn::IndexQ q{p.iqf, p.iqsc, p.iqw};
+        attn::index_q_prep(iq, wp, pos, rope_yarn, q, nullptr, rows, st);
+        dsk::index_topk_p(q, pos, rows, ratio, ik, max_scan, kIdxBatch, p.keys, kstride, kIdxTopk, mine,
+                          p.topkey, L == 20 ? p.bkeys : nullptr, kPoolBlocks, pool, p.poolkey, st);
+      }
+    };
+    if (!p.pack) select(0, n, a + M);
+    else {
+      int off = 0;
+      for (int i = 0; i < p.pieces; ++i) {
+        const auto& f = p.pack[i];
+        const int count = p.piece_rows(i);
+        const int lo = std::max(r0, off), hi = std::min(r0 + n, off + count);
+        if (hi > lo) {
+          use_slot(f.slot);
+          select(lo - r0, hi - lo, f.start + f.rows);
+        }
+        off += count;
+      }
     }
   }
   comm::allgather(ch, p.topk_mine, p.topk[slot], (size_t)Q * kIdxTopk * 4, st);
@@ -446,9 +491,8 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
                                 {g.wkv, g.skv, p.kvx + (size_t)r0 * kHead, kHead}};
     dsk::gemm_fp8_p(p.yq + (size_t)r0 * kDim, p.ys + (size_t)r0 * (kDim / 32), n, seg, 2, kDim, st);
     if (ncomp) {
-      dsk::gemm_bf16_p(p.y, n, g.ckv, kHead, kDim, p.ckvf + (size_t)r0 * kHead, st);
-      if (ncomp > 1) dsk::gemm_bf16_p(p.y, n, g.cgate, kHead, kDim, p.cscf + (size_t)r0 * kHead, st);
-      else ops::round_bf16(p.ckvf + (size_t)r0 * kHead, (size_t)n * kHead, st);  // ratio 1: model.py projects in bf16
+      project_bf16(p.y, n, g.ckv, kHead, p.ckvf + (size_t)r0 * kHead, ncomp == 1, st);
+      if (ncomp > 1) project_bf16(p.y, n, g.cgate, kHead, p.cscf + (size_t)r0 * kHead, false, st);
     }
   }
   const comm::AgSeg ag[4] = {{p.qa + (size_t)r0 * kQLora, p.qa, (size_t)Q * kQLora * 2},
@@ -459,15 +503,34 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
   // the window: the 127 positions before the chunk (none in the replay), then the chunk's own keys
   const int base = win_lo >= 0 ? win_lo : std::max(0, a - 127);
   const float2* tab = L < 2 ? rope_plain : rope_yarn;
-  const attn::Window win{p.lin_kv, p.lin_sc, -1, base};
-  ring_copy(L, base, a, base, true);
-  attn::kv_write(U(p.kvx), U(w.kv_norm), p.pos, tab, win, nullptr, M, st);
-  if (ncomp) {
-    const KvSrc& k = kvs[kv_slot(L)];
-    const attn::CompressorWeights cw{ratio_of(L), nullptr, nullptr, U(w.c_norm), U(w.c_wk), U(w.c_knorm)};
-    attn::compressor_emit(p.ckvf, p.cscf, p.pos, M, cw, attn::CompressorCarry{k.carry_kv, k.carry_sc}, rope_yarn,
-                          k.compressed(), k.keys(), nullptr, 0, st);
-  }
+  // Work that reads or updates sequence state always uses local positions
+  // and the slot's own storage, even if a sequence crosses a rank boundary.
+  auto each = [&](auto fn) {
+    int off = 0;
+    for (int i = 0; i < (p.pack ? p.pieces : 1); ++i) {
+      if (p.pack) use_slot(p.pack[i].slot);
+      const int rows = p.pack ? p.piece_rows(i) : M;
+      const int start = p.pack ? p.pack[i].start + p.pack[i].rows - rows : a;
+      const bool trunc = p.replaying && p.pack[i].rows >= kReplay;
+      const int lo = p.pack ? (trunc ? start : std::max(0, start - 127)) : base;
+      const int at = off + i * 127;
+      const attn::Window win{p.lin_kv + (size_t)at * kHead, p.lin_sc + (size_t)at * (kHead / 32), -1, lo};
+      fn(off, rows, start, lo, at, trunc, win);
+      off += rows;
+    }
+  };
+  each([&](int off, int rows, int start, int lo, int at, bool, attn::Window win) {
+    const size_t h = (size_t)off * kHead;
+    ring_copy(L, lo, start, lo - at, true);
+    attn::kv_write(U(p.kvx) + h, U(w.kv_norm), p.pos + off, tab, win, nullptr, rows, st);
+    if (ncomp) {
+      const KvSrc& k = kvs[kv_slot(L)];
+      const attn::CompressorWeights cw{ratio_of(L), nullptr, nullptr, U(w.c_norm), U(w.c_wk), U(w.c_knorm)};
+      attn::compressor_emit(p.ckvf + h, p.cscf + h, p.pos + off, rows, cw,
+                            attn::CompressorCarry{k.carry_kv, k.carry_sc}, rope_yarn,
+                            k.compressed(), k.keys(), nullptr, 0, st);
+    }
+  });
   // queries: q_norm, act_quant, wq_b; the index layers' top-k
   attn::q_norm(U(p.qa), U(w.q_norm), U(p.qr), M, st);
   dsk::act_quant(p.qr, M, kQLora, p.qq, p.qs, st);
@@ -477,10 +540,13 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
   // attention over the window and the selected compressed entries
   const int kmax = L < 2 ? 0 : kIdxTopk;
   const int* tk = L < 2 ? nullptr : p.topk[idx_slot(index_source(L))];
-  const attn::Compressed ckv = L < 2 ? attn::Compressed{nullptr, nullptr, 0} : kvs[kv_slot(kv_source(L))].compressed();
-  dsk::sparse_attn_p(U(p.q), p.pos, M, tab, win, ckv, tk, kmax, w.sink, U(p.o), st, std::max(win_lo, 0));
-  // the window's last 256 positions back into the ring; snapshots of it inside the chunk
-  ring_copy(L, std::max(base, a + M - attn::kRing), a + M, base, false);
+  each([&](int off, int rows, int start, int lo, int at, bool trunc, attn::Window win) {
+    const attn::Compressed ckv = L < 2 ? attn::Compressed{nullptr, nullptr, 0} : kvs[kv_slot(kv_source(L))].compressed();
+    const size_t h = (size_t)off * kQ;
+    dsk::sparse_attn_p(U(p.q) + h, p.pos + off, rows, tab, win, ckv, tk ? tk + (size_t)off * kmax : nullptr,
+                       kmax, w.sink, U(p.o) + h, st, trunc ? start : std::max(win_lo, 0));
+    ring_copy(L, std::max(lo, start + rows - attn::kRing), start + rows, lo - at, false);
+  });
   for (const auto& sn : snaps) {
     const size_t off = (size_t)(sn.first - kSnapRows - base);
     CUDA_CHECK(cudaMemcpyAsync(snap_kv(sn.second, L), p.lin_kv + off * kHead, kSnapKv, cudaMemcpyDeviceToDevice, st));
@@ -492,6 +558,24 @@ void Model::Impl::attention_p(int L, int a, int M, const std::vector<std::pair<i
   // the sums a reduce-scatter of every row's partials gives, for a fifth of its traffic. Then the
   // boundary on this rank's rows: mid and the FFN's input
   dsk::gemm_woa_p(p.o, M, w.woa, w.soa, kOPart, kWoaK, kOGroupRows, nullptr, p.oq, p.os, st);
+  // For a short chunk, reading four full wo_b matrices per rank costs more than
+  // exchanging the bf16 partials. Project this rank's slice once across all
+  // rows. Both paths round each partial to bf16, then add in rank order.
+  static const int short_rs = [] {
+    const char* v = std::getenv("DSGB10_PF_SHORT_RS");
+    return v ? std::atoi(v) : 0;
+  }();
+  if (M <= short_rs) {
+    const dsk::Fp8Seg seg{w.wob, w.sob, p.part, kDim};
+    dsk::gemm_fp8_p(p.oq, p.os, M, &seg, 1, kOPart, st);
+    const size_t rows = (size_t)kRanks * Q;
+    if (rows > M)
+      CUDA_CHECK(cudaMemsetAsync(p.part + (size_t)M * kDim, 0, (rows - M) * kDim * sizeof(bf16), st));
+    comm::reduce_scatter_bulk_bf16(ch, p.part, p.sub, rows * kDim, st);
+    if (n > 0)
+      boundary_p(n, p.sub, p.x, p.a_post, p.a_comb, p.a_pre, p.mid, L, 1, p.pm, p.f_post, p.f_comb);
+    return;
+  }
   cs_after(p, st, 0);
   const comm::A2aSeg oa[2] = {{p.oq, kOPart, p.oqa, kOPart, kOPart},
                               {p.os, kOPart / 32, p.osa, kOPart / 32, kOPart / 32}};
@@ -610,15 +694,59 @@ void Model::Impl::ced_project(int M) {
   constexpr int L = 20;
   const LayerW& w = lw[L];
   if (p.n > 0) {
-    dsk::gemm_bf16_p(p.y, p.n, p.pl[L].ckv, kHead, kDim, p.ckvf + (size_t)p.r0 * kHead, st);
-    ops::round_bf16(p.ckvf + (size_t)p.r0 * kHead, (size_t)p.n * kHead, st);  // ratio 1: model.py projects in bf16
+    project_bf16(p.y, p.n, p.pl[L].ckv, kHead, p.ckvf + (size_t)p.r0 * kHead, true, st);
   }
   const comm::AgSeg ag{p.ckvf + (size_t)p.r0 * kHead, p.ckvf, (size_t)p.rq * kHead * 4};
   comm::allgather_multi(ch, &ag, 1, st);
-  const KvSrc& k = kvs[kv_slot(L)];
   const attn::CompressorWeights cw{ratio_of(L), nullptr, nullptr, U(w.c_norm), U(w.c_wk), U(w.c_knorm)};
-  attn::compressor_emit(p.ckvf, p.cscf, p.pos, M, cw, attn::CompressorCarry{k.carry_kv, k.carry_sc}, rope_yarn,
-                        k.compressed(), k.keys(), nullptr, 0, st);
+  int off = 0;
+  for (int i = 0; i < (p.pack ? p.pieces : 1); ++i) {
+    if (p.pack) use_slot(p.pack[i].slot);
+    const KvSrc& k = kvs[kv_slot(L)];
+    const int rows = p.pack ? p.pack[i].rows : M;
+    const size_t h = (size_t)off * kHead;
+    attn::compressor_emit(p.ckvf + h, p.cscf + h, p.pos + off, rows, cw, attn::CompressorCarry{k.carry_kv, k.carry_sc},
+                          rope_yarn, k.compressed(), k.keys(), nullptr, 0, st);
+    off += rows;
+  }
+}
+
+// Regroup the encoder outputs for a batch of independent suffixes. Only
+// the last min(length, 128) positions of each request enter the decoder.
+// Copy into idle projection scratch first, since an earlier request's
+// destination might overlap a later request's source. The circular slot
+// mapping of ced_keep isn't needed: the entire prompt was in this chunk.
+static int packed_replay(Prefill& p, int rank, const comm::DevChannel& ch, cudaStream_t st) {
+  p.replaying = true;
+  int total = 0;
+  for (int i = 0; i < p.pieces; ++i) total += p.piece_rows(i);
+  const int Q = q_rows(total), r0 = rank * Q, n = std::clamp(total - r0, 0, Q);
+  auto* tmp = reinterpret_cast<uint8_t*>(p.q);
+  int enc = 0, dec = 0;
+  for (int i = 0; i < p.pieces; ++i) {
+    const int rows = p.piece_rows(i), start = p.pack[i].rows - rows;
+    const int src = enc + start;
+    const int begin = std::max(src, p.r0), end = std::min(src + rows, p.r0 + p.n);
+    if (begin < end)
+      ced_copy(p, p.ced_rows + (size_t)(begin - src) * kCedRow, begin - p.r0, end - begin, true, st);
+    comm::allgather(ch, p.ced_rows, p.ced_gath, (size_t)kReplay * kCedRow, st);
+    // The sequence can span multiple source ranks. Its rows are consecutive
+    // within each source block at the offset relative to its own suffix.
+    for (int j = std::max(dec, r0); j < std::min(dec + rows, r0 + n);) {
+      const int idx = src + j - dec, owner = idx / p.rq;
+      const int count = std::min({dec + rows - j, r0 + n - j, p.rq - idx % p.rq});
+      CUDA_CHECK(cudaMemcpyAsync(tmp + (size_t)(j - r0) * kCedRow,
+                                  p.ced_gath + ((size_t)owner * kReplay + j - dec) * kCedRow,
+                                  (size_t)count * kCedRow, cudaMemcpyDeviceToDevice, st));
+      j += count;
+    }
+    ops::iota(p.pos + dec, p.pack[i].start + start, rows, st);
+    enc += p.pack[i].rows;
+    dec += rows;
+  }
+  p.rq = Q, p.r0 = r0, p.n = n;
+  if (n > 0) ced_copy(p, tmp, 0, n, false, st);
+  return total;
 }
 
 // After an encoder chunk [a, a + M): the layer-20 input of its last kReplay positions (this rank's rows
@@ -675,8 +803,8 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
   dsk::l2pf_tune_poll();  // DSGB10_L2PF=@FILE
   prefill_alloc();
   Prefill& p = *pf;
-  if (M < 1 || M > p.cap || a < 0 || a + M > slot_ctx_[cur_slot]) die("model: bad prefill [%d, +%d) in slot %d", a, M, cur_slot);
-  if ((int)hist.size() < a + M) die("model: prefill [%d, %d) with %zu tokens", a, a + M, hist.size());
+  if (M < 1 || M > p.cap || a < 0 || (!p.pack && a + M > slot_ctx_[cur_slot])) die("model: bad prefill [%d, +%d) in slot %d", a, M, cur_slot);
+  if (!p.pack && (int)hist.size() < a + M) die("model: prefill [%d, %d) with %zu tokens", a, a + M, hist.size());
   if (opt.first_layer != 0 || opt.n_layers != kLayers) die("model: prefill runs the whole model");
   if (ced && sp && a + M < kReplay) die("model: CED prefill ending at %d (the replay needs %d positions)", a + M, kReplay);
   drain();  // the decode buffers and the Engram sets are free; earlier steps' state is in place
@@ -699,13 +827,24 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
   const int slot = (int)(n_steps % ops::kOutSlots);
   CUDA_CHECK(cudaEventRecord(ev_beg[slot], st));
   CUDA_CHECK(cudaEventRecord(ev_pf[0], st));
-  std::memcpy(p.tok_h, hist.data() + a, (size_t)M * 4);
+  if (p.pack) {
+    int off = 0;
+    for (int i = 0; i < p.pieces; ++i) {
+      const PackedPrompt& f = p.pack[i];
+      use_slot(f.slot);
+      std::memcpy(p.tok_h + off, hist.data() + f.start, (size_t)f.rows * 4);
+      ops::iota(p.pos + off, f.start, f.rows, st);
+      off += f.rows;
+    }
+  } else {
+    std::memcpy(p.tok_h, hist.data() + a, (size_t)M * 4);
+  }
   p.a_cur = a;
   if (!img_span.empty())  // vision: the spans' ids are -1 in the history (Engram); embed a real id, then the rows
     for (int i = 0; i < M; ++i)
       if (p.tok_h[i] < 0) p.tok_h[i] = 129264;
   CUDA_CHECK(cudaMemcpyAsync(p.tok, p.tok_h, (size_t)M * 4, cudaMemcpyHostToDevice, st));
-  ops::iota(p.pos, a, M, st);
+  if (!p.pack) ops::iota(p.pos, a, M, st);
   if (p.n > 0) ops::embed(embed, p.tok + p.r0, p.n, p.x, p.pm, st);
   if (!img_span.empty() && p.n > 0)
     img_runs(a + p.r0, p.n, [&](size_t k, int i0, int i1) {
@@ -713,7 +852,7 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
       ops::inject_rows(reinterpret_cast<const bf16*>(img_rows) + row * kDim, i1 - i0, p.x + (size_t)i0 * kHcDim, st);
     });
   if (ced && a != p.ced_end) std::fill(p.ced_pos, p.ced_pos + kReplay, -1);  // a new run of positions
-  p.ced_end = ced ? a + M : -1;
+  p.ced_end = ced && !p.pack ? a + M : -1;
 #ifdef DSGB10_NVTX
   g_dump_a = a;
 #endif
@@ -735,7 +874,16 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
   p.e_pos0[set] = -1;  // used
   CUDA_CHECK(cudaEventRecord(ev_pf[1], st));
   if (!ced && !feat_dir().empty()) feat_write(p, ch, a, M, rank, hist.data() + a, st);  // drafter2: feature dump
-  if (ced) {
+  int Mh = ced ? kReplay : M;  // rows of the pass the head reads
+  if (ced && p.pack) {
+    ced_project(M);
+    Mh = packed_replay(p, rank, ch, st);
+    for (int L = 20; L < kLayers; ++L) {
+      if (spec) spec_prefill_hidden(L, 0, Mh, {});
+      attention_p(L, 0, Mh, {}, 0);
+      ffn_p(L, Mh);
+    }
+  } else if (ced) {
     ced_project(M);
     ced_keep(a, M);
     if (sp) {  // the replay; of the snapshots only one at its end covers the decoder layers
@@ -746,31 +894,140 @@ uint64_t Model::Impl::prefill(int a, int M, const Sampling* sp, int handle, cons
     }
   }
   CUDA_CHECK(cudaEventRecord(ev_pf[2], st));
-  const int Mh = ced ? kReplay : M;  // the rows of the pass the head reads
+  // After queueing the head, park the CPU for the body of the prefill.
+  // The ring proxy and Engram worker run independently. The regular sample
+  // sequence check still validates completion, including the last layer.
+  static const bool block = getenv("DSGB10_PF_BLOCK") && atoi(getenv("DSGB10_PF_BLOCK")) == 1;
   uint64_t n = ~0ull;
-  if (sp) {  // the last row through the head and the sampling, as a step of one row
+  auto sample_last = [&](int at, int pos, const Sampling& sampling) {
     NVTX_RANGE("head");
     // the last row's collapsed stream, from the rank that owns it
-    comm::allgather(ch, p.yraw + (size_t)std::max(p.n - 1, 0) * kDim, p.gath, (size_t)kDim * 2, st);
-    const bf16* last = reinterpret_cast<const bf16*>(p.gath) + (size_t)((Mh - 1) / p.rq) * kDim;
+    const int owner = at / p.rq;
+    const int row = rank == owner ? at % p.rq : 0;
+    comm::allgather(ch, p.yraw + (size_t)row * kDim, p.gath, (size_t)kDim * 2, st);
+    const bf16* last = reinterpret_cast<const bf16*>(p.gath) + (size_t)owner * kDim;
     n = n_steps;
     if (n >= (uint64_t)ops::kInSlots) wait_done(n - ops::kInSlots);
-    const int32_t t = hist[a + M - 1] < 0 ? 129264 : hist[a + M - 1];  // vision: -1 marks an image position
-    next_in(n, 1, a + M - 1, &t, *sp);
+    const int32_t t = hist[pos] < 0 ? 129264 : hist[pos];  // vision: -1 marks an image position
+    next_in(n, 1, pos, &t, sampling);
     ops::step_in(in_h, in_ctr, fb, in_d, st);
     if (head_coded) dsk::gemv_bf16x_norm(last, norm_w, kNormEps, 1, head, kVocabPart, kDim, logits, nullptr, chead, st);
     else dsk::gemv_bf16_norm(last, norm_w, kNormEps, 1, head, kVocabPart, kDim, logits, nullptr, chead, st);
     ops::sample(ch, logits, kVocabPart * rank, in_d, ctl_h, out_h, fb, samp_ctr, st);
     n_steps = n + 1;
+  };
+  static const bool packed_head = getenv("DSGB10_PF_HEAD") && atoi(getenv("DSGB10_PF_HEAD")) > 0;
+  if (p.pack && packed_head && p.pieces > 1) {
+    // Each prompt contributes its own final row and sampling parameters.
+    // The decode batch head shares the vocabulary weights across these rows.
+    static_assert(kQ >= kDim && kMaxSlots <= ops::kMaxSess && kMaxSlots <= kDecodeRows);
+    const int R = p.pieces;
+    n = n_steps;
+    if (n >= (uint64_t)ops::kInSlots) wait_done(n - ops::kInSlots);
+    ops::StepIn& in = in_h[n % ops::kInSlots];
+    int end = 0;
+    for (int i = 0; i < R; ) {
+      comm::AgSeg seg[comm::kMaxAgSegs];
+      int owner[comm::kMaxAgSegs];
+      const int count = std::min(comm::kMaxAgSegs, R - i);
+      constexpr size_t bytes = kDim * sizeof(bf16);
+      for (int j = 0; j < count; ++j) {
+        const int r = i + j;
+        const PackedPrompt& f = p.pack[r];
+        end += p.piece_rows(r);
+        owner[j] = (end - 1) / p.rq;
+        const int row = rank == owner[j] ? (end - 1) % p.rq : 0;
+        seg[j] = {p.yraw + (size_t)row * kDim, p.gath + j * kRanks * bytes, bytes};
+        use_slot(f.slot);
+        in.pos[r] = f.start + f.rows - 1;
+        in.tokens[r] = hist[in.pos[r]];
+        in.slot[r] = cur_unit;
+        in.sess[r] = r;
+        const auto& z = f.sp;
+        in.samp[r] = {z.seed, z.temperature, z.top_p, z.top_k, z.n_top};
+      }
+      comm::allgather_multi(ch, seg, count, st);
+      // The final attention layer has finished reading p.q.
+      for (int j = 0; j < count; ++j)
+        CUDA_CHECK(cudaMemcpyAsync(p.q + (size_t)(i + j) * kDim, p.gath + (j * kRanks + owner[j]) * bytes,
+                                   bytes, cudaMemcpyDeviceToDevice, st));
+      i += count;
+    }
+    for (int r = R; r < kMaxRows; ++r) {
+      in.pos[r] = in.pos[R - 1], in.tokens[r] = 0;
+      in.slot[r] = in.slot[R - 1], in.sess[r] = R - 1;
+    }
+    for (int i = R; i < ops::kMaxSess; ++i) in.samp[i] = in.samp[R - 1];
+    in.rows = in.nsess = R;
+    in.step = (uint32_t)n, in.sbatch = 0;
+    ops::step_in(in_h, in_ctr, fb, in_d, st);
+    if (head_coded) dsk::gemv_bf16x_norm(p.q, norm_w, kNormEps, R, head, kVocabPart, kDim, logits, nullptr, chead, st);
+    else dsk::gemv_bf16_norm(p.q, norm_w, kNormEps, R, head, kVocabPart, kDim, logits, nullptr, chead, st);
+    ops::sample(ch, logits, kVocabPart * rank, in_d, ctl_h, out_h, fb, samp_ctr, st);
+    n_steps = n + 1;
+    CUDA_CHECK(cudaEventRecord(ev_end[slot], st));
+    if (block) CUDA_CHECK(cudaEventSynchronize(ev_pf[2]));
+    const ops::SampleOut& o = wait(n);
+    for (int i = 0; i < R; ++i) {
+      ops::SampleOut& out = p.results[i];
+      out.seq = o.seq, out.ctl = o.ctl, out.rows = 1, out.n_top = p.pack[i].sp.n_top;
+      out.row[0] = o.row[i];
+      std::copy_n(o.top_id[i], out.n_top, out.top_id[0]);
+      std::copy_n(o.top_lp[i], out.n_top, out.top_lp[0]);
+    }
+  } else if (p.pack) {
+    // Keep each sampling step unchanged, including the local position and
+    // seed. Copy completed samples before their circular buffer is reused.
+    int off = 0, got = 0;
+    const uint64_t first = n_steps;
+    for (int i = 0; i < p.pieces; ++i) {
+      if (i >= ops::kOutSlots) {
+        p.results[got] = wait(first + got);
+        ++got;
+      }
+      const PackedPrompt& f = p.pack[i];
+      use_slot(f.slot);
+      off += p.piece_rows(i);
+      sample_last(off - 1, f.start + f.rows - 1, f.sp);
+      CUDA_CHECK(cudaEventRecord(ev_end[n % ops::kOutSlots], st));
+    }
+    for (; got < p.pieces; ++got) p.results[got] = wait(first + got);
+  } else if (sp) {
+    sample_last(Mh - 1, a + M - 1, *sp);
   }
   CUDA_CHECK(cudaEventRecord(ev_pf[3], st));
-  if (spec) spec_prefill_accept(a, M, handle, snap_pos, ced, sp);  // into the draft module's windows
-  CUDA_CHECK(cudaEventRecord(ev_end[slot], st));
+  if (spec) spec_prefill_accept(a, p.pack ? Mh : M, handle, snap_pos, ced && !p.pack, sp);
+  CUDA_CHECK(cudaEventRecord(ev_end[p.pack ? n % ops::kOutSlots : slot], st));
   CUDA_CHECK(cudaEventRecord(ev_pf[4], st));
+  if (block && !p.pack) CUDA_CHECK(cudaEventSynchronize(ev_pf[2]));
   return n;
 }
 
 // ---- Model -----------------------------------------------------------------------------------------
+
+std::vector<SampleOut> Model::prefill_packed(const std::vector<PackedPrompt>& batch) {
+  d_->prefill_alloc();
+  Prefill& p = *d_->pf;
+  if (batch.empty() || batch.size() > (size_t)d_->nslots || !d_->img_span.empty() ||
+      !feat_dir().empty() || d_->opt.wave_probe) die("model: invalid packed prefill");
+  int rows = 0;
+  bool replay = false;
+  std::vector<bool> used(d_->nslots);
+  for (const auto& f : batch) {
+    d_->use_slot(f.slot);
+    if (used[f.slot] || f.start < 0 || f.rows <= 0 || f.rows > d_->slot_ctx_[f.slot] - f.start ||
+        f.start + f.rows != (int)d_->hist.size() || f.rows > p.cap - rows) die("model: invalid packed prompt");
+    used[f.slot] = true;
+    replay |= f.rows >= kReplay;
+    rows += f.rows;
+  }
+  std::vector<SampleOut> out(batch.size());
+  p.e_pos0[0] = p.e_pos0[1] = -1;
+  p.pack = batch.data(), p.pieces = (int)batch.size(), p.results = out.data();
+  d_->prefill(0, rows, &batch.front().sp, -1, {}, replay);
+  p.pack = nullptr, p.pieces = 0, p.results = nullptr, p.replaying = false;
+  return out;
+}
 
 void Model::set_tokens(int pos0, int n, const int32_t* tokens) {
   auto& h = d_->hist;

@@ -235,6 +235,8 @@ struct MoeWeights {
   const uint8_t *w1, *s1, *w3, *s3, *w2, *s2;
   const uint8_t *sh_w1, *sh_s1, *sh_w3, *sh_s3, *sh_w2, *sh_s2;
   ScaleCode c1{}, c3{}, c2{};
+  const float *sh_dw1 = nullptr, *sh_dw3 = nullptr;
+  __nv_bfloat16* sh_h_out = nullptr;
 };
 
 struct MoeCfg {
@@ -292,9 +294,13 @@ void sum4_bf16_p(const __nv_bfloat16* part, size_t slot, size_t n, __nv_bfloat16
 // The shared expert's w1/w3 (each [N][K], N a multiple of 64) with SwiGLU, bf16 rounding and act_quant
 // fused: hq [M][N] e4m3, hs [M][N/32] ue8m0, ready for w2's gemm_fp8_p.
 void gemm_fp8_swiglu_p(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* w1, const uint8_t* s1,
-                       const uint8_t* w3, const uint8_t* s3, int N, int K, uint8_t* hq, uint8_t* hs, cudaStream_t st);
+                       const uint8_t* w3, const uint8_t* s3, int N, int K, uint8_t* hq, uint8_t* hs, cudaStream_t st,
+                       const float* sh_dw1 = nullptr, const float* sh_dw3 = nullptr, __nv_bfloat16* sh_h_out = nullptr);
 // bf16 x bf16 GEMM, fp32 out: y [M][N] = x W^T, W in the bf16 GEMV layout (N a multiple of 32).
 void gemm_bf16_p(const __nv_bfloat16* x, int M, const uint8_t* W, int N, int K, float* y, cudaStream_t st);
+// Small BF16 index and compressor projections. False means the caller should use the generic path.
+bool project_bf16_p(const __nv_bfloat16* x, int M, const uint8_t* W, int N, int K, float* y, bool round,
+                    cudaStream_t st);
 // The same on plain row-major bf16 weights (attn::gemv_bf16's contract, e.g. the compressor's wkv /
 // wgate): rows n < N0 from W0 [N0][K] into y0 [M][N0], the rest from W1 into y1 [M][N - N0]; fp32 sums
 // per pipeline stage as gemm_bf16_p; round_bf16 rounds the outputs to bf16 values. N0, N multiples of 64.

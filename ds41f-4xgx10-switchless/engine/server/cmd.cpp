@@ -109,13 +109,25 @@ void apply_ops(model::Model& m, const Cmd& c) {
   for (int i = 0; i < c.n_ops; ++i) apply_state(m, c.ops[i]);
 }
 
+static int host_bcast() {
+  static const int mode = getenv("DSGB10_HOST_BCAST") ? atoi(getenv("DSGB10_HOST_BCAST")) : 0;
+  return mode;
+}
+
 Cmd bcast(comm::Ring& ring, const Cmd& mine) {
+  if (host_bcast() & 2) {
+    Cmd result = mine;
+    ring.broadcast_host(&result, sizeof(result));
+    if (result.op == kCmdStop) ring.barrier();  // all ranks received it before teardown
+    return result;
+  }
   Cmd all[4];
   ring.allgather_host(&mine, all, sizeof(Cmd));
   return all[0];
 }
 
 void bcast_payload(comm::Ring& ring, void* data, size_t nbytes, int rank) {
+  if (host_bcast() & 1) return ring.broadcast_host(data, nbytes);
   constexpr size_t kPiece = 65536;  // allgather_host's limit
   std::vector<uint8_t> all(4 * kPiece), mine(kPiece);
   for (size_t off = 0; off < nbytes; off += kPiece) {
@@ -1111,6 +1123,13 @@ void follow(model::Model& m, comm::Ring& ring, Watchdog& wd, int rank) {
         bcast_payload(ring, img.data(), img.size() * 2, rank);
         m.set_images(c.n, lh.data(), lh.data() + c.n, img.data());
       }
+    } else if (c.op == kCmdPrefillPacked) {
+      wd.started = now_s();
+      std::vector<model::PackedPrompt> b(c.n);
+      bcast_payload(ring, b.data(), b.size() * sizeof(b[0]), rank);
+      m.prefill_packed(b);
+      m.drain();
+      wd.started = 0;
     } else if (c.op == kCmdPrefill) {
       wd.started = now_s();
       const uint64_t n = run_prefill(m, c);

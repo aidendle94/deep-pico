@@ -204,6 +204,8 @@ struct GemmArgs {
   int tile0[kMaxSegs + 1];  // first n-tile of each segment
   uint8_t *hq, *hs;         // SwiGLU out: e4m3 [M][n_inter], ue8m0 [M][n_inter / 32]
   int n_inter;
+  const float *sh_dw1, *sh_dw3;
+  __nv_bfloat16* sh_h_out;
 };
 
 template <int BM, int BN, int WM, int WN, int STAGES, int EPI>
@@ -365,8 +367,22 @@ __global__ void __launch_bounds__(BM / WM * (BN / WN) * 32) k_gemm_fp8(GemmArgs 
       float gt[8], up[8], h[8];
       bf16x8(*reinterpret_cast<const uint4*>(&sC[r * LDC + c]), gt);
       bf16x8(*reinterpret_cast<const uint4*>(&sC[r * LDC + BN / 2 + c]), up);
+      if (a.sh_dw1 && row < M) {
+        const float* d1 = a.sh_dw1 + (size_t)row * a.n_inter + n_base + c;
+        const float* d3 = a.sh_dw3 + (size_t)row * a.n_inter + n_base + c;
+#pragma unroll
+        for (int i = 0; i < 8; ++i) {
+          gt[i] = __bfloat162float(__float2bfloat16_rn(gt[i] + d1[i]));
+          up[i] = __bfloat162float(__float2bfloat16_rn(up[i] + d3[i]));
+        }
+      }
 #pragma unroll
       for (int i = 0; i < 8; ++i) h[i] = __bfloat162float(__float2bfloat16_rn(swiglu(gt[i], up[i])));
+      if (a.sh_h_out && row < M) {
+        __nv_bfloat16* ho = a.sh_h_out + (size_t)row * a.n_inter + n_base + c;
+#pragma unroll
+        for (int i = 0; i < 8; ++i) ho[i] = __float2bfloat16_rn(h[i]);
+      }
       uint32_t e;
       const uint2 qv = quant8(h, e);
       if (row < M) {
@@ -794,14 +810,18 @@ __global__ void k_moe_sortpos(const int* __restrict__ idx, const int* __restrict
 // CS: w1's and w3's scales from their 1-bit code (a.w.c1, c3): a step's word is its code word or, flagged
 // raw, the raw one (the decode's k_moe_up), into the same MMAs in the same order. The tiles' flags are read
 // first, in by the time the weights' loads go out (they wait for the tile's token ids).
-template <int KU, bool H, bool CS = false>
+template <int KU, bool H, bool CS = false, bool Full = false>
 __global__ void __launch_bounds__(128) k_moe_up_p(MoePArgs a) {
   constexpr int KC = 64 * KU, NCH = kDimP / KC;
   static_assert(NCH % 2 == 0, "chunks come in pairs");
   static_assert(32 % KU == 0, "a chunk's flags in one word");
   __shared__ __align__(16) uint8_t sA[2][kTileRows * KC];
   __shared__ __align__(16) uint8_t sS[2][kTileRows * (KC / 32)];
-  __shared__ __align__(16) __nv_bfloat16 sH[kTileRows][64 + 8];
+  // Full's epilogue can reuse the activation stages. The final compute
+  // barrier is after cp_async_wait<0>() and every warp's last shared read.
+  static_assert(!Full || 2 * KC >= 72 * sizeof(__nv_bfloat16));
+  __shared__ __align__(16) __nv_bfloat16 original[Full ? 1 : kTileRows][72];
+  auto* sH = Full ? reinterpret_cast<__nv_bfloat16 (*)[72]>(&sA[0][0]) : original;
   __shared__ int stok[kTileRows];
   __shared__ float srw[kTileRows];
   const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31, g = lane >> 2, t = lane & 3;
@@ -811,7 +831,9 @@ __global__ void __launch_bounds__(128) k_moe_up_p(MoePArgs a) {
   if ((int)blockIdx.y >= *a.ntiles) return;
   const int e = te.x, base = te.y, rows = te.z;
   const int q = blockIdx.x, nq = q * 4 + warp;  // this warp's n16 group of w1 / w3
-  const int mt = (rows + 15) / 16;              // m16 tiles with rows
+  // cp.async zero-fills missing inputs and only the valid rows are stored.
+  // Use a fixed four-tile MMA loop for large chunks to avoid per-tile tests.
+  const int mt = Full ? 4 : (rows + 15) / 16;              // m16 tiles with rows
   // CS: the tiles' code blocks (cbo: their word offset) and raw flags: sfl[warp][3 mat + j], steps 32j .. 32j + 31
   // of w1 (mat 0) or w3, read beside the token ids (in shared memory: in registers they spill)
   __shared__ uint32_t sfl[CS ? 4 : 1][8];
@@ -1178,7 +1200,7 @@ __global__ void __launch_bounds__(128) k_moe_down_p(MoePArgs a) {
 // block, 64-row group) runs its combine. Every output is k_moe_down_p's sum, in its order.
 constexpr int kDownGSmem = kTileRows * kInterP + kTileRows * kKB2P + 32 * (128 + 8) * 2;
 
-template <int D, bool FUSED, bool H>
+template <int D, bool FUSED, bool H, bool CS = false>
 __global__ void __launch_bounds__(128) k_moe_down_g(MoePArgs a) {
   constexpr int LDA = kInterP, LDO = 128 + 8, NS = kP2P;  // 9 steps of 64 k per column block
   static_assert(NS % D == 0, "the ring holds whole steps of a column block");
@@ -1220,13 +1242,26 @@ __global__ void __launch_bounds__(128) k_moe_down_g(MoePArgs a) {
   const uint8_t* w0 = a.w.w2 + (size_t)e * kW2P + ((size_t)(cb1 * 8 + 2 * warp) * kP2P * 32 + lane) * 16;
   const uint8_t* s0 = a.w.s2 + (size_t)e * kS2P + ((size_t)(cb1 * 8 + 2 * warp) * kP2P * 8 + g) * 4;
   uint4 w[D][2];
+  // A flag marks a step that must use its raw scale. The code otherwise
+  // represents the lane's four scale bytes exactly with four bits and base4.
+  uint32_t flags[D][2];
+  const uint32_t* codes = nullptr;
+  if constexpr (CS)
+    codes = a.w.c2.code + ((size_t)e * kT2P + cb1 * 8 + 2 * warp) * kB2P;
   uint32_t s[D][2];
   auto load = [&](int j, int b, int p) {
 #pragma unroll
     for (int i = 0; i < 2; ++i) {
       const size_t st = (size_t)(8 * b + i) * kP2P + p;
       w[j][i] = ldg128<H>(w0 + st * 512, pol_w);
-      s[j][i] = ldg32<H>(s0 + st * 32, pol_w);
+      if constexpr (CS) {
+        const auto* code = codes + (8 * b + i) * kB2P;
+        const auto fl = __ldg(code + kP2P);
+        flags[j][i] = (fl >> p) & 1u;
+        s[j][i] = ldg32_sel<H>(fl, 1u << p, s0 + st * 32, code + p, pol_w);
+      } else {
+        s[j][i] = ldg32<H>(s0 + st * 32, pol_w);
+      }
     }
   };
 #pragma unroll
@@ -1243,6 +1278,11 @@ __global__ void __launch_bounds__(128) k_moe_down_g(MoePArgs a) {
     for (int p = 0; p < NS; ++p) {
       constexpr int kD = D;
       const int j = p % kD;
+      if constexpr (CS) {
+#pragma unroll
+        for (int i = 0; i < 2; i++)
+          if (!flags[j][i]) s[j][i] = ((s[j][i] >> g) & 0x01010101u) + a.w.c2.base4;
+      }
 #pragma unroll
       for (int blk = 0; blk < 2; ++blk) {
         const int unit = 2 * p + blk;
@@ -1471,6 +1511,16 @@ void launch_down_g(MoePArgs a, int G, int maxt, bool fused, bool h, cudaStream_t
                                  {k_moe_down_g<3, true, false>, k_moe_down_g<3, true, true>}},
                                 {{k_moe_down_g<9, false, false>, k_moe_down_g<9, false, true>},
                                  {k_moe_down_g<9, true, false>, k_moe_down_g<9, true, true>}}};
+  static const bool coded = [] {
+    const char* opt = std::getenv("DSGB10_PF_CODED_GROUP");
+    return opt && std::atoi(opt) == 1;
+  }();
+  if (coded && h && !fused && a.w.c2.code && G == 10 && a.ncb == 10 &&
+      g_tune.dgrp < 0 && g_tune.dring == 3 && a.M >= 2560) {
+    a.gcb = 5;
+    launch_pdl(k_moe_down_g<3, false, true, true>, dim3(2, maxt), dim3(128), kDownGSmem, st, true, a);
+    return;
+  }
   a.gcb = G;
   const int ncg = (a.ncb + G - 1) / G;
   launch_pdl(ks[g_tune.dring == 9][fused][h], fused ? dim3(maxt, ncg) : dim3(ncg, maxt), dim3(128), kDownGSmem, st,
@@ -1478,10 +1528,12 @@ void launch_down_g(MoePArgs a, int G, int maxt, bool fused, bool h, cudaStream_t
 }
 
 void gemm_fp8_any(const uint8_t* xq, const uint8_t* xs, int M, const Fp8Seg* segs, int nseg, int K, int epi,
-                  uint8_t* hq, uint8_t* hs, int n_inter, cudaStream_t st) {
+                  uint8_t* hq, uint8_t* hs, int n_inter, cudaStream_t st,
+                  const float* sh_dw1 = nullptr, const float* sh_dw3 = nullptr, __nv_bfloat16* sh_h_out = nullptr) {
   if (M < 1 || K % 64 || nseg < 1 || nseg > kMaxSegs) die("gemm_fp8_p: M=%d K=%d nseg=%d", M, K, nseg);
   GemmArgs a{};
   a.xq = xq, a.xs = xs, a.M = M, a.K = K, a.nseg = nseg, a.hq = hq, a.hs = hs, a.n_inter = n_inter;
+  a.sh_dw1 = sh_dw1, a.sh_dw3 = sh_dw3, a.sh_h_out = sh_h_out;
   bool all128 = true;
   for (int i = 0; i < nseg; ++i) {
     a.seg[i] = segs[i];
@@ -1543,9 +1595,28 @@ void sum4_bf16_p(const __nv_bfloat16* part, size_t slot, size_t n, __nv_bfloat16
 }
 
 void gemm_fp8_swiglu_p(const uint8_t* xq, const uint8_t* xs, int M, const uint8_t* w1, const uint8_t* s1,
-                       const uint8_t* w3, const uint8_t* s3, int N, int K, uint8_t* hq, uint8_t* hs, cudaStream_t st) {
+                       const uint8_t* w3, const uint8_t* s3, int N, int K, uint8_t* hq, uint8_t* hs, cudaStream_t st,
+                       const float* sh_dw1, const float* sh_dw3, __nv_bfloat16* sh_h_out) {
   const Fp8Seg segs[2] = {{w1, s1, nullptr, N}, {w3, s3, nullptr, N}};
-  gemm_fp8_any(xq, xs, M, segs, 2, K, kEpiSwiglu, hq, hs, N, st);
+  gemm_fp8_any(xq, xs, M, segs, 2, K, kEpiSwiglu, hq, hs, N, st, sh_dw1, sh_dw3, sh_h_out);
+}
+
+// Only change the M/N tiling. The four MMAs per K stage, FP32 additions and optional
+// BF16 round-trip are performed by the existing k_gemm16 kernel in the same order.
+bool project_bf16_p(const __nv_bfloat16* x, int M, const uint8_t* W, int N, int K, float* y, bool round,
+                    cudaStream_t st) {
+  if (M <= 0 || K != 5120 || g_tune.small != 0) return false;
+  G16Args a{x, K, M, K, W, nullptr, N, N, y, nullptr, nullptr, nullptr};
+  a.rnd = round;
+  if ((N == 32 && M <= 1024) || (N == 512 && M <= 96))
+    launch_gemm16<32, 32, 16, 16, 5, false>(a, st);
+  else if ((N == 32 && M <= 2048) || (N == 512 && M <= 192))
+    launch_gemm16<64, 32, 32, 16, 4, false>(a, st);
+  else if (N == 512 && M <= 384)
+    launch_gemm16<64, 64, 32, 32, 4, false>(a, st);
+  else
+    return false;
+  return true;
 }
 
 void gemm_bf16_p(const __nv_bfloat16* x, int M, const uint8_t* W, int N, int K, float* y, cudaStream_t st) {
@@ -1715,7 +1786,7 @@ void moe_prefill(const uint8_t* xq, const uint8_t* xs, int M, const int* idx, co
   }
   if (cfg.phases & 2) {
     const cudaStream_t s2 = fork ? cfg.side : st;
-    gemm_fp8_swiglu_p(xq, xs, M, w.sh_w1, w.sh_s1, w.sh_w3, w.sh_s3, kInterP, kDimP, b.shq, b.shs, s2);
+    gemm_fp8_swiglu_p(xq, xs, M, w.sh_w1, w.sh_s1, w.sh_w3, w.sh_s3, kInterP, kDimP, b.shq, b.shs, s2, w.sh_dw1, w.sh_dw3, w.sh_h_out);
     const Fp8Seg sh2{w.sh_w2, w.sh_s2, b.shout, kDimP};
     gemm_fp8_p(b.shq, b.shs, M, &sh2, 1, kInterP, s2);
     if (fork) CUDA_CHECK(cudaEventRecord(ev[1], cfg.side));
@@ -1729,9 +1800,17 @@ void moe_prefill(const uint8_t* xq, const uint8_t* xs, int M, const int* idx, co
       launch_pdl(k_moe_sortpos, dim3((M + 255) / 256), dim3(256), 0, st, true, idx, (const int*)b.pos_of, M, b.pos_srt);
   }
   const bool h = l2 != 0;
-  // the routed scales from their code when the weights carry it (k_moe_down_g, a tuning, reads them raw)
+  // the routed scales from their code when the weights carry it (grouped down reads raw scales unless its scale code is enabled)
   const bool cs13 = w.c1.code && w.c3.code, cs2 = w.c2.code != nullptr;
-  if (cfg.phases & 4)
+  static const bool pipe = [] {
+    const char* opt = std::getenv("DSGB10_PF_PIPE");
+    return opt && std::atoi(opt) == 1;
+  }();
+  if ((cfg.phases & 4) && pipe && cs13 && h) {
+    auto up = k_moe_up_p<4, true, true>;
+    if (M >= 4096) up = k_moe_up_p<4, true, true, true>;
+    launch_pdl(up, dim3(kInterP / 64, maxt), dim3(128), 0, st, true, a);
+  } else if (cfg.phases & 4)
     launch_pdl(cs13 ? (h ? k_moe_up_p<4, true, true> : k_moe_up_p<4, false, true>)
                     : (h ? k_moe_up_p<4, true> : k_moe_up_p<4, false>),
                dim3(kInterP / 64, maxt), dim3(128), 0, st, true, a);

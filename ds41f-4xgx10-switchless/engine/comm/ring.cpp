@@ -132,6 +132,7 @@ struct Link {
   ibv_qp* qp = nullptr;
   ibv_mr* mr = nullptr;
   ibv_mtu mtu = IBV_MTU_4096;
+  int sgid_index = -1;
   PeerInfo me{}, peer{};
   uint32_t max_inline = 0;
   int unsignaled = 0;
@@ -257,18 +258,45 @@ void open_link(Link& L, const char* devname, int gid_index, const std::string& i
   ibv_port_attr pa{};
   if (ibv_query_port(L.ctx, 1, &pa)) die("%s: query_port", devname);
   L.mtu = pa.active_mtu;
-  ibv_gid gid;
-  if (ibv_query_gid(L.ctx, 1, gid_index, &gid)) die("%s: query_gid %d", devname, gid_index);
+  ibv_gid gid{};
   uint8_t want[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
   if (inet_pton(AF_INET, ip.c_str(), want + 12) != 1)
     die("comm: %s: %s=%s is not an IPv4 address", fleet_file.c_str(), key.c_str(), ip.c_str());
-  if (memcmp(gid.raw, want, 16)) {
+  auto is_roce_v2 = [&](int idx) -> bool {
+    char path[256];
+    snprintf(path, sizeof path, "/sys/class/infiniband/%s/ports/1/gid_attrs/types/%d", devname, idx);
+    FILE* f = fopen(path, "r");
+    if (!f) return false;
+    char buf[64] = {0};
+    bool ok = fgets(buf, sizeof buf, f) && strstr(buf, "RoCE v2") != nullptr;
+    fclose(f);
+    return ok;
+  };
+  int resolved_gid = gid_index;
+  bool matched = (ibv_query_gid(L.ctx, 1, resolved_gid, &gid) == 0 && memcmp(gid.raw, want, 16) == 0 && is_roce_v2(resolved_gid));
+  if (!matched) {
+    int limit = pa.gid_tbl_len > 0 && pa.gid_tbl_len < 64 ? pa.gid_tbl_len : 64;
+    for (int idx = 0; idx < limit; idx++) {
+      ibv_gid cand{};
+      if (ibv_query_gid(L.ctx, 1, idx, &cand) == 0 && memcmp(cand.raw, want, 16) == 0 && is_roce_v2(idx)) {
+        gid = cand;
+        resolved_gid = idx;
+        matched = true;
+        fprintf(stderr, "comm: %s auto-resolved RoCE v2 GID index %d -> %d for %s\n",
+                devname, gid_index, resolved_gid, ip.c_str());
+        break;
+      }
+    }
+  }
+  if (!matched) {
+    if (ibv_query_gid(L.ctx, 1, gid_index, &gid)) die("%s: query_gid %d", devname, gid_index);
     char host[256] = {0};
     gethostname(host, sizeof host - 1);
     die("comm: on %s, %s's GID %d is %s, but the fleet file %s has %s=%s: this box's link is not addressed as "
         "the fleet file says, or this is not that rank's box",
         host, devname, gid_index, gid_text(gid.raw).c_str(), fleet_file.c_str(), key.c_str(), ip.c_str());
   }
+  L.sgid_index = resolved_gid;
   L.me.qpn = L.qp->qp_num;
   L.me.psn = psn & 0xffffff;
   L.me.rkey = L.mr->rkey;
@@ -286,7 +314,7 @@ void connect_link(Link& L, const char* devname, int gid_index) {
   at.min_rnr_timer = 12;
   at.ah_attr.is_global = 1;
   memcpy(at.ah_attr.grh.dgid.raw, L.peer.gid, 16);
-  at.ah_attr.grh.sgid_index = gid_index;
+  at.ah_attr.grh.sgid_index = (L.sgid_index >= 0 ? L.sgid_index : gid_index);
   at.ah_attr.grh.hop_limit = 1;
   at.ah_attr.port_num = 1;
   if (ibv_modify_qp(L.qp, &at,
@@ -387,6 +415,7 @@ struct Ring::Impl {
   uint8_t* base = nullptr;
   Link to_next[kDomains], to_prev[kDomains];
   Link to_opp[kDomains];  // direct mode only: straight to the opposite rank
+  bool time_posts = true;
   bool direct = false;
   bool merge = false;  // direct mode: a small contribution goes to a neighbour as one write and one flag pair
   int rs_bal = 0;      // direct mode: how a reduce-scatter's neighbour quarters use the two domains (Options::rs_bal)
@@ -459,6 +488,9 @@ Ring::Ring(const Options& o) : impl_(new Impl) {
     const char* cs = std::getenv("DSGB10_COMM_STATS");
     I.stats_s = o.stats_s >= 0 ? o.stats_s : (cs ? atoi(cs) : 0);
   }
+  // Opt out of post latency diagnostics only. Preserve statistics and tracing when requested.
+  const char* skip = std::getenv("DSGB10_SKIP_POST_TIMER");
+  if (net && !I.stats_s && !o.trace && skip && !strcmp(skip, "1")) I.time_posts = false;
   if (net || o.rank < 0) I.F = &fleet(o.fleet);
   if (o.rank >= kRanks) die("comm: rank %d, but the ring has %d", o.rank, kRanks);
   I.rank = o.rank >= 0 ? o.rank : rank_from_hostname(o.fleet);
@@ -642,6 +674,30 @@ void Ring::allgather_host(const void* mine, void* all, size_t n) {
   }
 }
 
+// One producer. Stream two branches of the ring (0 -> 1 -> 2 and 0 -> 3)
+// instead of all four ranks gathering three redundant payloads. Each consumer
+// reads exactly n bytes, in order. No send cycle, no per-piece round trip and
+// no staging allocations. All participants agree on n from the preceding Cmd.
+void Ring::broadcast_host(void* data, size_t n) {
+  static_assert(kRanks == 4);
+  Impl& I = *impl_;
+  if (I.opt.mode != Options::kRing) return;
+  constexpr size_t block = 128u << 10;
+  auto* p = static_cast<char*>(data);
+  for (size_t at = 0; at < n; at += block) {
+    const size_t bytes = std::min(n - at, block);
+    if (I.rank == 0) {
+      send_all(I.sock_next, p + at, bytes);
+      send_all(I.sock_prev, p + at, bytes);
+    } else if (I.rank == 3) {
+      recv_all(I.sock_next, p + at, bytes);
+    } else {
+      recv_all(I.sock_prev, p + at, bytes);
+      if (I.rank == 1) send_all(I.sock_next, p + at, bytes);
+    }
+  }
+}
+
 std::string Ring::describe() const {
   Impl& I = *impl_;
   char b[1024];
@@ -697,11 +753,11 @@ bool Ring::Impl::post_chain(Link& l, ibv_send_wr* wrs, int n) {
   ibv_send_wr* bad = nullptr;
   for (;;) {
     timespec t0, t1;
-    clock_gettime(CLOCK_MONOTONIC_RAW, &t0);
+    if (time_posts) clock_gettime(CLOCK_MONOTONIC_RAW, &t0);
     int e = ibv_post_send(l.qp, wrs, &bad);
-    clock_gettime(CLOCK_MONOTONIC_RAW, &t1);
+    if (time_posts) clock_gettime(CLOCK_MONOTONIC_RAW, &t1);
     st.post_calls++;
-    st.post_ns += (t1.tv_sec - t0.tv_sec) * 1000000000ull + (t1.tv_nsec - t0.tv_nsec);
+    if (time_posts) st.post_ns += (t1.tv_sec - t0.tv_sec) * 1000000000ull + (t1.tv_nsec - t0.tv_nsec);
     if (!e) return true;
     if (e != ENOMEM) die("comm: post_send: %s", strerror(e));
     st.post_retries++;

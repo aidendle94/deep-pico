@@ -1,5 +1,7 @@
 # ds41f-4xgx10-switchless
 
+For **deep-pico on Flash-1214**, use the [four-Spark recipe](../recipes/flash-1214/). The original notes below describe earlier checkpoints and fleet configurations.
+
 One configuration of [dsgx10](../README.md). It was developed as **dsgb10**, and that name stays on its binaries (`dsgb10_rank`), on its files on the boxes (`/data/dsgb10`, `~/dsgb10`) and on the service. Commands below run from this directory.
 
 A from-scratch inference engine for **DeepSeek-V4.1-Flash** on **four GB10 boxes**

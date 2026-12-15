@@ -27,6 +27,13 @@ struct Sampling {
 };
 using ops::SampleOut;
 
+// One independent text suffix for prefill_packed. Each slot has already
+// received its own history. This record is also the inter-rank payload.
+struct PackedPrompt {
+  int32_t slot, rows, start;
+  Sampling sp;
+};
+
 // couple: which sampled requests go on the Gumbel path (ops::kSampGumbel in Sampling::top_k).
 //   DSGB10_GSAMPLE unset / 0: none: every request is sampled as before this change.
 //   1: sampled requests whose client sent NO seed (there is no earlier text for such a request to be equal to), and
@@ -281,6 +288,7 @@ class Model {
   size_t prefill_init(comm::Ring& ring);
   uint64_t prefill(int a, int M, const Sampling* sp = nullptr, int handle = -1, const std::vector<int>& snaps = {},
                    bool ced = false);
+  std::vector<SampleOut> prefill_packed(const std::vector<PackedPrompt>& batch);
   // The last prefill chunk's GPU time in ms (waits for the chunk): [0] the encoder (layers 0-19; every
   // layer without ced), [1] CED's projection, keep and replay, [2] the head and the sampling, [3] the
   // draft module's windows.

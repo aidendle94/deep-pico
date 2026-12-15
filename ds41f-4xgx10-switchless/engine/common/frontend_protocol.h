@@ -44,6 +44,9 @@ enum SubmitFlags : uint32_t {
   // prompt[] (before the image part). Drafts only: the engine verifies every token. Only requests with a prediction
   // set it, and only a front-end started with --prediction; other SUBMITs are unchanged.
   kFlagPrediction = 16,
+  // The front permits a single, transient image prefix on this connection.
+  // Does not change the frame or permit a disk save. Older engines ignore it.
+  kFlagImagePrefix = 32,
 };
 
 // An image's span of the prompt: positions [start, start + rows), every id 129264 (<｜deepseek_image｜>);

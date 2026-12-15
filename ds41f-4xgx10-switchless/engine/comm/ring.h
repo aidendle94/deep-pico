@@ -137,6 +137,7 @@ class Ring {
   // Host-side helpers over the bootstrap sockets (setup and tests only, ~100 µs).
   void barrier();
   void allgather_host(const void* mine, void* all, size_t n);  // all = 4 × n bytes, rank order
+  void broadcast_host(void* data, size_t n);                // rank 0's bytes on the same sockets
 
  private:
   struct Impl;

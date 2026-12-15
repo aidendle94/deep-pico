@@ -18,6 +18,7 @@
 #include "comm/collectives.h"
 #include "common/check.h"
 #include "kernels/dsk.h"
+#include "model/loop_adapter.h"
 #include "model/model.h"
 #include "model/ops.h"
 
@@ -185,6 +186,10 @@ struct Model::Impl {
   // side streams: the mHC mixes (sa); the window/compressed KV writes and the indexer's head weights (sb)
   cudaStream_t sa = nullptr, sb = nullptr;
   cudaEvent_t ev_fork, ev_join[2];
+  // DSGB10_LOOP_OVERLAP, an opt-in mask for narrow, single-session R7 steps.
+  enum : unsigned { kEarlyConnector = 1, kSideSave = 2 };
+  unsigned loop_overlap = 0;
+  cudaStream_t connector_st = nullptr;
   // Options::l2pf (kernels/l2pf.cu): the L2 prefetch's side stream and its progress
   cudaStream_t sc = nullptr;
   dsk::L2pfState* l2s = nullptr;
@@ -241,7 +246,9 @@ struct Model::Impl {
   std::unique_ptr<detail::Prefill> pf;
   std::unique_ptr<detail::Store> store_s;
   std::unique_ptr<detail::Spec> spec;
-  bool mh_on = false;  // capturing a spec step: main_hidden at the inputs of layers 37-39
+  LoopAdapter loop;
+  bool mh_on = false;
+  bool batch_cap = false;  // capturing a spec step: main_hidden at the inputs of layers 37-39
   void spec_copy_save(int k, int R, cudaStream_t s);  // copy drafts: a wide spec body keeps kv source k's projections
   // stack4, the certified head (DSGB10_CERT=1; one-session spec steps whose rows are all greedy without top logprobs):
   // a coarse read of every vocabulary row (the drafter's FP8 copy of the head) with a rigorous bound per row, one
@@ -305,10 +312,11 @@ struct Model::Impl {
                    int pad_to = 0);
   void engram_apply(int L, int R);
   void project(const bf16* stream, int L, int h, int R);
-  void attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink* sink, int pos0);
+  void attention(int L, int R, int ctx, bool dumps, bool sub_in, Sink* sink, int pos0, bool pass2 = false,
+                 bool side_save = false);
   void indexer(int L, int R, int ctx);
-  void ffn(int L, int R, bool dumps, Sink* sink, int pos0);
-  void l2pf(int w, int L, int R);  // Options::l2pf: window w's prefetch of layer L's weights, on sc
+  void ffn(int L, int R, bool dumps, Sink* sink, int pos0, bool pass2 = false);
+  void l2pf(int w, int L, int R, bool pass2 = false);  // Options::l2pf: window w's prefetch of layer L's weights, on sc
   // The step's device work, from the StepIn ring onwards: eager (flags: dumps, injection, logits) or captured.
   void forward(int R, int ctx, uint32_t flags, Sink* sink, int pos0);
   // its rows through the model: the embedding to this rank's logits (and kFlagLogits' gather)

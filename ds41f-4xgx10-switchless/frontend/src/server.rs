@@ -951,7 +951,8 @@ async fn start_images(app: &Arc<App>, p: &Prepared, pass: Pass, info: crate::pro
         top_p: p.top_p,
         top_k: p.top_k,
         max_new_tokens: max_new,
-        flags: crate::protocol::FLAG_IMAGES | if p.seed.is_some() { FLAG_SEED } else { 0 },
+        flags: crate::protocol::FLAG_IMAGES | if p.seed.is_some() { FLAG_SEED } else { 0 }
+            | if std::env::var("DSGB10_IMAGE_PREFIX").as_deref() == Ok("1") { crate::protocol::FLAG_IMAGE_PREFIX } else { 0 },
         n_top_logprobs: 0,
         prefix_hint: 0,
         stop_ids: stop_ids.clone(),

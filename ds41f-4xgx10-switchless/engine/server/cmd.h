@@ -68,6 +68,7 @@ enum : int32_t {
   // vision (docs/vision.md): n image spans for the prefill chunks that follow (Model::set_images; n = 0 clears
   // them); their bounds (int32 lo[n], hi[n]) and rows (bf16 [rows][5120]) follow as payloads
   kCmdImages = 21,
+  kCmdPrefillPacked = 22,  // n short prompts in different slots, PackedPrompt[n] follows
 };
 enum : uint32_t { kPfSample = 1, kPfCed = 2 };  // kPfCed: a CED chunk (Model::prefill's ced, docs/ced.md)
 struct Cmd {
@@ -125,7 +126,7 @@ Cmd bcast(comm::Ring& ring, const Cmd& mine);
 // c's state operations, on every rank before c's own work, with the sessions c uses pinned in the
 // store until the next command: its operations', its handle and the slots' (model.h state_pin)
 void apply_ops(model::Model& m, const Cmd& c);
-// rank 0's payload of nbytes, to every rank (in pieces of 64 KiB, the bootstrap sockets' limit)
+// rank 0's payload of nbytes to every rank (DSGB10_HOST_BCAST bit 0: stream it on two branches).
 void bcast_payload(comm::Ring& ring, void* data, size_t nbytes, int rank);
 model::Ctl to_ctl(const Cmd& c);
 

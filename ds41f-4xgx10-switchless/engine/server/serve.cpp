@@ -208,6 +208,36 @@ class Io {
     ev_.pop_front();
     return true;
   }
+  // A single deadline per pack including the first request's slot setup.
+  // By default we only coalesce work that's already queued.
+  void coalesce(double start) {
+    static const int us = [] {
+      const char* v = std::getenv("DSGB10_PF_WAIT_US");
+      return v ? std::clamp(std::atoi(v), 0, 2000) : 0;
+    }();
+    if (!us) return;
+    std::unique_lock<std::mutex> l(mu_);
+    const double left = start + 1e-6 * us - now_s();
+    if (left > 0 && ev_.empty()) cv_.wait_for(l, std::chrono::duration<double>(left), [&] { return !ev_.empty(); });
+  }
+  // Pop only the queue head. Release the lock before the scheduler
+  // modifies any model state or sends commands to the other ranks.
+  bool take_release(uint64_t& session) {
+    std::lock_guard<std::mutex> l(mu_);
+    if (ev_.empty() || !ev_.front().release) return false;
+    session = ev_.front().session;
+    ev_.pop_front();
+    return true;
+  }
+  // Never skip a release, a dependency, or a request waiting for its slot.
+  template<class Predicate>
+  bool take_if(Request& r, Predicate ok) {
+    std::lock_guard<std::mutex> l(mu_);
+    if (ev_.empty() || ev_.front().release || ev_.front().rq.conn->dead || !ok(ev_.front().rq)) return false;
+    r = std::move(ev_.front().rq);
+    ev_.pop_front();
+    return true;
+  }
   // a SUBMIT waits to be taken (time-slicing pauses the decode in flight for it)
   bool submit_waiting() {
     std::lock_guard<std::mutex> l(mu_);
@@ -386,7 +416,41 @@ struct Session {
   // WARM (DSGB10_REUSE_EXACT): positions [0, pf) of the history hold what the prefill path computed (a cold
   // prefill's bits); from pf on they are the decode step's (generated tokens, a step of prompt rows)
   int pf = 0;
+  // Only this connection can borrow a cold, fully prefilled prefix. Never
+  // reconstructed from a saved session, decoded tokens, or a short warm tail.
+  std::weak_ptr<Conn> owner;
+  int share = 0;
+  int first_image = -1;
 };
+
+// The latest opted-in image request. A hash or the placeholder token alone
+// cannot prove equality. Check the span boundaries and the actual bf16 rows.
+struct ImagePrefix {
+  uint64_t id = 0;
+  std::vector<fe::ImageSpan> spans;
+  std::vector<uint16_t> rows;
+  int common(const Request& rq, int p) const {
+    size_t off = 0;
+    for (size_t i = 0; i < spans.size() || i < rq.spans.size(); ++i) {
+      if (i == spans.size()) return std::min(p, (int)rq.spans[i].start);
+      if (i == rq.spans.size()) return std::min(p, (int)spans[i].start);
+      const auto& a = spans[i];
+      const auto& b = rq.spans[i];
+      const int start = (int)std::min(a.start, b.start);
+      if (start >= p) break;
+      const size_t size = (size_t)a.rows * fe::kImageDim;
+      if (a.start != b.start || a.rows != b.rows || rows.size() < off + size ||
+          std::memcmp(rows.data() + off, rq.img.data() + off, size * sizeof(uint16_t))) return start;
+      off += size;
+    }
+    return p;
+  }
+};
+
+bool share_prefix() {
+  static const bool on = getenv("DSGB10_SHARED_PREFIX") && atoi(getenv("DSGB10_SHARED_PREFIX")) == 1;
+  return on;
+}
 
 // WARM: DSGB10_REUSE_EXACT=L (default 0: as before).
 //   1: a prompt's short remainder (at most --small-rows positions after the restart point) runs through the prefill
@@ -491,6 +555,7 @@ struct Flight {
   model::Sampling sp;        // the seed fixed at the start: each run samples what one run would
   std::vector<int32_t> out;  // the tokens sent
   int q = 0;                 // the first run's restart point (DONE's cached tokens), its plan and split
+  int packed_pf = 0, packed_share = 0;  // valid when this prompt joins a packed prefill
   Plan pl;
   Turn tu;
   double t_start = 0, t_first = 0, t_paused = 0;
@@ -535,8 +600,7 @@ class Server {
         admit(std::move(rq));
       } else if (io_.pop(e, rot_.empty() ? 250 : 0)) {
         if (e.release) {
-          if (flying_.count(e.session)) later_.insert(e.session);
-          else release(e.session);
+          on_release(e.session);
         } else if (!e.rq.conn->dead) {  // a gone front-end's requests need no answer
           admit(std::move(e.rq));
         }
@@ -550,6 +614,7 @@ class Server {
       for (const Request& rq : *d) done(rq, fe::kCancelled, 0, 0, now_s(), 0), Io::forget(rq);
       d->clear();
     }
+    if (image_.id) release(image_.id);
     keep();
     bcast(ring_, Cmd{});  // stop the other ranks
   }
@@ -759,12 +824,73 @@ class Server {
     std::copy(v.begin(), v.end(), c.ops);
     issue(c);
   }
+  void on_release(uint64_t id) {
+    if (flying_.count(id)) later_.insert(id);
+    else release(id);
+  }
   void release(uint64_t id) {
+    if (id && image_.id == id) image_ = {};
     const auto it = sess_.find(id);
     if (it == sess_.end()) return;
     state({{kStFree, it->second.h, 0, 0}});
     if (it->second.slot >= 0) slot_[it->second.slot] = 0;
     sess_.erase(it);
+  }
+  // An idle image session may only be accessed by prefix, never by its id.
+  // Memory only: no retention with an active disk tier, even before a stop.
+  bool cache_image(const Request& rq) const {
+    return share_prefix() && !rq.spans.empty() && (rq.h.flags & fe::kFlagImagePrefix) &&
+           budget_ && !m_.state_disk_capacity();
+  }
+
+  int share_stride() const {
+    static const bool fine = getenv("DSGB10_PREFIX_SNAP") && atoi(getenv("DSGB10_PREFIX_SNAP")) == 1;
+    return fine && o_.snap_every >= kReplay && o_.snap_every % kReplay == 0 ? o_.snap_every : o_.prefill_rows;
+  }
+  // Borrow only an encoder snapshot, leaving an entire decoder replay to
+  // compute on the new request. No decoder or generated prefix is borrowed.
+  Plan shared_plan(const Session& x, uint64_t id, const Request& rq, bool live, int best = 0) const {
+    Plan plan;
+    const int n = (int)rq.prompt.size(), stride = share_stride();
+    int p = std::min(x.share, n - kReplay);
+    if (p < stride || p <= best || x.owner.lock() != rq.conn) return plan;
+    p = std::min(p, lcp(x.hist, rq.prompt));
+    if (p < stride || p <= best) return plan;
+    if (id == image_.id) p = image_.common(rq, p);
+    else {
+      if (x.first_image >= 0) p = std::min(p, x.first_image);
+      if (!rq.spans.empty()) p = std::min(p, (int)rq.spans.front().start);
+    }
+    if (p < stride || p <= best) return plan;
+    const auto info = m_.state_info(x.h);
+    if (info.on_disk) return plan;
+    if (!live) p = std::min(p, info.saved);
+    for (const int sn : info.snaps)
+      if (sn > std::max(best, plan.q) && sn <= p && sn % stride == 0) plan = {sn, kSnap, sn};
+    return plan;
+  }
+  // Query before admission, then check again after acquiring a slot. Slot
+  // changes can reduce the amount of saved state between these two points.
+  int shared_restart(const Request& rq, uint64_t* source = nullptr) const {
+    if (!share_prefix() || !o_.ced || (int)rq.prompt.size() < share_stride() + kReplay ||
+        (!(rq.h.flags & fe::kFlagKeep) && !cache_image(rq))) return 0;
+    int best = 0;
+    for (const auto& [id, x] : sess_) {
+      const Plan cand = shared_plan(x, id, rq, x.slot >= 0, best);
+      if (cand.q > best) {
+        best = cand.q;
+        if (source) *source = id;
+      }
+    }
+    return best;
+  }
+  // An explicit fork can refer to a prior conversation that shares only
+  // a chat header. If it has no usable state, it is equivalent to a cold
+  // request. Never replace its live, saved, or generated continuation.
+  bool cold_fork(const Session& s, const Request& rq, int p) const {
+    if (p >= kReplay || !share_prefix() || !o_.ced || s.first_image >= 0 || !rq.spans.empty() ||
+        (int)rq.prompt.size() < share_stride() + kReplay) return false;
+    return choose(s, s.slot >= 0, p, (int)rq.prompt.size()).q == 0;
   }
   // Session s's window snapshots that keep_snap no longer keeps at its history's end, dropped (not the
   // one at its last prompt's end).
@@ -852,11 +978,15 @@ class Server {
 
   // The restart point for continuing session s (its state live or stored) after a common prefix of p,
   // for a prompt of n positions.
-  Plan choose(const Session& s, bool live, int p, int n) const {
+  Plan choose(const Session& s, bool live, int p, int n, bool resume = false) const {
     Plan best;
     const model::Model::StateInfo info = m_.state_info(s.h);
     p = live ? p : std::min(p, info.saved);  // a stored session's compressed caches go as far as its pages
-    const int lvl = reuse_exact();
+    // A new request must agree with a fresh prefill of its prompt. A
+    // time-slice resume continues this same request's decode trajectory,
+    // including the tokens it already sent. Re-prefilling those tokens
+    // would change their reduction order and would penalize long answers.
+    const int lvl = resume ? 1 : reuse_exact();
     if (lvl >= 2) p = std::min(p, s.pf);  // WARM: never from positions the decode step computed
     auto consider = [&](int q, int how, int snap) {
       if (q > best.q) best = Plan{q, how, snap};
@@ -934,11 +1064,147 @@ class Server {
     const int need = need_clamped(rq);
     if ((it == sess_.end() || it->second.slot < 0 || !fits(it->second.slot, need)) && pick_slot({}, need) < 0)
       return wait_.push_back(std::move(rq));
-    start(std::move(rq));
+    static const int limit = [] {
+      const char* v = std::getenv("DSGB10_PF_PACK");
+      return v && !std::getenv("DSGB10_FEAT_DUMP") ? std::atoi(v) : 0;
+    }();
+    static const int max_rows = [] {
+      const char* v = std::getenv("DSGB10_PF_PACK_ROWS");
+      return v ? std::atoi(v) : kReplay - 1;
+    }();
+    static const bool warm = [] {
+      const char* v = std::getenv("DSGB10_PF_PACK_WARM");
+      return v && std::atoi(v) != 0;
+    }();
+    static const bool shared = [] {
+      const char* v = std::getenv("DSGB10_PF_PACK_SHARED");
+      return v && std::atoi(v) != 0;
+    }();
+    std::vector<Flight> pending;
+    auto eligible = [&](const Request& x, int space) {
+      const int n = (int)x.prompt.size();
+      if (n <= o_.small_rows || !x.spans.empty() || !x.h.session_id ||
+          flying_.count(x.h.session_id)) return false;
+      auto it = sess_.find(x.h.session_id);
+      const bool fork = it == sess_.end() && x.h.base_session_id;
+      if (fork) {
+        if (!warm) return false;
+        // A parent awaiting this pack's result must finish before its
+        // child reads it. A live parent in decode is already materialized.
+        for (const auto& f : pending)
+          if (f.rq.h.session_id == x.h.base_session_id) return false;
+        it = sess_.find(x.h.base_session_id);
+      }
+      if (it == sess_.end()) {
+        if (n <= max_rows && n < o_.snap_every && n <= space && (n < kReplay || o_.ced)) return true;
+        if (!shared || n < o_.snap_every) return false;
+        const int q = shared_restart(x);
+        return q > 0 && n - q <= max_rows && n - q <= space && q / o_.snap_every == n / o_.snap_every;
+      }
+      if (!warm || !reuse_exact() || it->second.first_image >= 0) return false;
+      const Session& s = it->second;
+      const int p = std::min(lcp(s.hist, x.prompt), n - 1);
+      int q = choose(s, s.slot >= 0 && (!fork || !flying_.count(it->first)), p, n).q;
+      if (!q && shared && fork && cold_fork(s, x, p)) q = shared_restart(x);
+      return n - q <= max_rows && n - q <= space && (n - q < kReplay || o_.ced) &&
+             q / o_.snap_every == n / o_.snap_every;
+    };
+    if (limit < 2 || !ready_.empty() || !wait_.empty() || !eligible(rq, o_.prefill_rows)) return start(std::move(rq));
+    start(std::move(rq), &pending);
+    if (pending.empty()) return;
+    Request next;
+    int rows = 0;
+    int releases = 0;
+    while ((int)pending.size() < limit && pending.size() < slot_.size()) {
+      const Flight& last = pending.back();
+      rows += (int)last.rq.prompt.size() - last.q;
+      if (rows >= o_.prefill_rows) break;
+      // Once the front-end table fills, every new prompt can be preceded
+      // by a RELEASE. Honor them in order, deferring active sessions as in
+      // loop(). Bound the work so even a stream of releases cannot starve
+      // the pack. No extra wait beyond the original coalescing deadline.
+      uint64_t id;
+      io_.coalesce(pending.front().t_start);
+      while (releases < 256 && io_.take_release(id)) {
+        on_release(id);
+        ++releases;
+        io_.coalesce(pending.front().t_start);
+      }
+      if (!io_.take_if(next, [&](const Request& x) {
+            if (!eligible(x, o_.prefill_rows - rows)) return false;
+            const auto it = sess_.find(x.h.session_id);
+            const int s = it == sess_.end() ? -1 : it->second.slot;
+            const int need = need_clamped(x);
+            return (s >= 0 && fits(s, need)) || pick_slot({}, need) >= 0;
+          })) break;
+      const size_t before = pending.size();
+      start(std::move(next), &pending);
+      if (pending.size() == before) break;
+    }
+    run_packed(pending);
+  }
+
+  void run_packed(std::vector<Flight>& pending) {
+    std::vector<model::PackedPrompt> batch;
+    int rows = 0;
+    for (Flight& f : pending) {
+      const int n = (int)f.rq.prompt.size();
+      batch.push_back({sess_.at(f.rq.h.session_id).slot, n - f.q, f.q, f.sp});
+      rows += n - f.q;
+    }
+    std::printf("serve: packed %zu independent prompts, %d rows\n", batch.size(), rows);
+    Cmd c{};
+    c.op = kCmdPrefillPacked;
+    c.n = (int)batch.size();
+    c.slot = batch.front().slot;
+    wd_.started = now_s();
+    issue(c);
+    bcast_payload(ring_, batch.data(), batch.size() * sizeof(batch[0]), 0);
+    const auto first = m_.prefill_packed(batch);
+    m_.drain();
+    wd_.started = 0;
+    for (size_t i = 0; i < batch.size(); ++i) {
+      Flight& f = pending[i];
+      Session& s = sess_.at(f.rq.h.session_id);
+      s.hist = f.rq.prompt;
+      const int n = (int)s.hist.size();
+      s.pf = f.packed_pf;
+      s.w = std::max(s.w, n);
+      s.share = f.packed_share;
+      s.owner = f.rq.conn;
+      s.first_image = -1;
+      if (batch[i].rows >= kReplay) s.dec_lo = n - kReplay;
+      f.tu.chunks = 1;
+      f.tu.add_split(m_);
+      f.t_first = now_s();
+      if (Io::cancelled(f.rq)) {
+        ended(f, fe::kCancelled);
+        continue;
+      }
+      tokens(f.rq, first[i], 0);
+      f.out.push_back(first[i].row[0].token);
+      if (n >= kReplay && n != s.pe_snap) {
+        // Admission excludes interior snapshots. Leave the usual prompt-end
+        // snapshot for forks and agent turns that drop the generated output.
+        Cmd sn{};
+        sn.op = kCmdState;
+        sn.slot = batch[i].slot;
+        if (s.pe_snap >= 0) sn.ops[sn.n_ops++] = {kStDropSnap, s.h, s.pe_snap, 0};
+        s.pe_snap = n;
+        sn.ops[sn.n_ops++] = {kStSnap, s.h, s.pe_snap, 0};
+        issue(sn);
+      }
+      if (stop_id(f, f.out.back())) ended(f, fe::kStop);
+      else if (f.rq.h.max_new_tokens == 1) ended(f, fe::kLength);
+      else {
+        f.t_paused = now_s();
+        rot_.push_front(std::move(f));
+      }
+    }
   }
 
   // A request checked, then its flight's first run.
-  void start(Request&& rq) {
+  void start(Request&& rq, std::vector<Flight>* pending = nullptr) {
     Flight f;
     f.rq = std::move(rq);
     const fe::SubmitHeader& h = f.rq.h;
@@ -979,7 +1245,7 @@ class Server {
     }
     f.sp.seed = (h.flags & fe::kFlagSeed) ? h.seed : rng_();
     flying_.insert(h.session_id);
-    if (go(f, false)) {  // it decodes in the next run, first
+    if (go(f, false, {}, pending)) {  // it decodes in the next run, first
       f.t_paused = now_s();
       rot_.push_front(std::move(f));
     }
@@ -991,7 +1257,7 @@ class Server {
   // not take). Either way it sends a token, the flight's next to feed, and leaves its session live in the
   // slot; false when that token (or a cancel) ended the request. The sampler's noise is a function of the
   // seed and the position, so a request run in pieces samples what a single run would.
-  bool go(Flight& f, bool resume, const std::set<uint64_t>& keep = {}) {
+  bool go(Flight& f, bool resume, const std::set<uint64_t>& keep = {}, std::vector<Flight>* pending = nullptr) {
     const fe::SubmitHeader& h = f.rq.h;
     const double t0 = now_s();
     std::vector<int32_t> cont;
@@ -1007,6 +1273,7 @@ class Server {
     Turn resumed;
     Turn& tu = resume ? resumed : f.tu;  // the log splits a request's first run
     forget_evicted();
+    if (!resume && image_.id && (image_.id == h.session_id || image_.id == h.base_session_id)) release(image_.id);
     unspill(h);
 
     // ---- the slot, where the state comes from, and from which position on it is computed
@@ -1014,6 +1281,13 @@ class Server {
     Session* src = S;
     uint64_t src_id = h.session_id;
     if (!S && h.base_session_id) src = find(h.base_session_id), src_id = h.base_session_id;
+    bool borrowed = false;
+    if (!resume && !S &&
+        (!src || cold_fork(*src, f.rq, std::min(lcp(src->hist, prompt), n - 1))) &&
+        shared_restart(f.rq, &src_id) > 0) {
+      src = find(src_id);
+      borrowed = true;
+    }
     // the session's own slot. A fork takes its base's when no request of the base is in flight: the base's
     // state goes to the store, and the fork goes on from it in place. A base in flight keeps its slot; its
     // state goes to the store, and the fork starts from there in a slot of its own.
@@ -1028,8 +1302,11 @@ class Server {
     if (s < 0) die("serve: no slot for request %llu", (unsigned long long)h.req_id);  // admit() saw one
     const bool src_live = src && src->slot == s;
     const int p = src ? std::min(lcp(src->hist, prompt), n - 1) : 0;
-    const Plan pl = src ? choose(*src, src_live, p, n) : Plan{};
+    // persist_slot can run out of pages. Check how much it actually saved.
+    const Plan pl = borrowed ? shared_plan(*src, src_id, f.rq, src_live)
+                             : src ? choose(*src, src_live, p, n, resume) : Plan{};
     const int q = pl.q;
+    const int inherited = src && src->owner.lock() == f.rq.conn ? std::min(q, src->share) : 0;
     const int lvl = reuse_exact();
     const int src_pf = src ? src->pf : 0;  // WARM: the source's prefill frontier (S may be src: read it now)
     bool all_pf = true;                    // every row of this run went through the prefill path
@@ -1049,8 +1326,8 @@ class Server {
           std::snprintf(from, sizeof from, "no base named, and this engine does not hold the session");
       } else {
         const int k = S ? std::snprintf(from, sizeof from, "its own history: common prefix %d ids", p)
-                        : std::snprintf(from, sizeof from, "a fork of %016llx: common prefix %d ids",
-                                        (unsigned long long)h.base_session_id, p);
+                        : std::snprintf(from, sizeof from, "%s of %016llx: common prefix %d ids",
+                                        borrowed ? "a shared prefix" : "a fork", (unsigned long long)src_id, p);
         if (pl.how == kCold && k > 0 && k < (int)sizeof from) {
           const int r = first_restart(*src);
           if (r < 0) std::snprintf(from + k, sizeof from - k, ", and it has no restart point");
@@ -1153,8 +1430,21 @@ class Server {
         if (c.n_pred > 0) bcast_payload(ring_, f.rq.pred.data(), f.rq.pred.size() * 4, 0);
         set_prediction(s, f.rq.pred.data(), c.n_pred);
       }
-      if (!f.rq.spans.empty()) images(f.rq);
+      if (!f.rq.spans.empty()) images(f.rq, q);
       tu.ops_ms = 1e3 * (now_s() - (resume ? t0 : f.t_start));
+    }
+    if (pending && pending->empty()) io_.coalesce(f.t_start);
+    if (pending && q / o_.snap_every == n / o_.snap_every &&
+        (n - q < kReplay || ced) && (!pending->empty() || io_.submit_waiting())) {
+      int total = n - q;
+      for (const auto& x : *pending) total += (int)x.rq.prompt.size() - x.q;
+      if (total <= o_.prefill_rows) {
+        f.packed_pf = q <= src_pf ? n : std::min(src_pf, q);
+        f.packed_share = inherited;
+        S->share = 0;  // a partially installed prompt is never a source
+        pending->push_back(std::move(f));
+        return false;
+      }
     }
     // ---- prefill [q, n): chunks of prefill_rows; a short remainder as one step
     int pos = q;
@@ -1222,6 +1512,12 @@ class Server {
     }
     // WARM: [0, pos) is the prefill path's when this run was, from a restart at or below the source's frontier
     S->pf = all_pf && q <= src_pf ? pos : std::min(src_pf, q);
+    if (!resume) {
+      S->owner = f.rq.conn;
+      S->first_image = f.rq.spans.empty() ? -1 : (int)f.rq.spans.front().start;
+      S->share = !cancelled && ced && all_pf && (q == 0 || borrowed) &&
+                 ((h.flags & fe::kFlagKeep) || cache_image(f.rq)) ? pos : inherited;
+    }
     const double t_first = now_s();
     if (resume) f.resume_s += t_first - t0;
     else f.t_first = t_first;
@@ -1261,21 +1557,33 @@ class Server {
   }
 
   // Vision: rq's spans and rows to every rank (kCmdImages), for the prefill chunks that follow.
-  void images(const Request& rq) {
+  void images(Request& rq, int q) {
     const double t0 = now_s();
+    // Previously computed images are already represented by the exact state.
+    // A span crossing q is sent whole, preserving the encoder's row indexing.
+    size_t first = 0, skip = 0;
+    while (first < rq.spans.size() && (int)(rq.spans[first].start + rq.spans[first].rows) <= q) {
+      skip += (size_t)rq.spans[first].rows * fe::kImageDim;
+      ++first;
+    }
+    if (first == rq.spans.size()) return;
     Cmd c{};
     c.op = kCmdImages;
-    c.n = (int)rq.spans.size();
+    c.n = (int)(rq.spans.size() - first);
     issue(c);
-    std::vector<int32_t> lh(2 * rq.spans.size());
-    for (size_t i = 0; i < rq.spans.size(); ++i)
-      lh[i] = (int32_t)rq.spans[i].start, lh[rq.spans.size() + i] = (int32_t)(rq.spans[i].start + rq.spans[i].rows);
+    std::vector<int32_t> lh(2 * c.n);
+    for (int i = 0; i < c.n; ++i) {
+      const auto& span = rq.spans[first + i];
+      lh[i] = (int32_t)span.start;
+      lh[c.n + i] = (int32_t)(span.start + span.rows);
+    }
     bcast_payload(ring_, lh.data(), lh.size() * 4, 0);
-    std::vector<uint16_t> rows(rq.img);
-    bcast_payload(ring_, rows.data(), rows.size() * 2, 0);
-    m_.set_images(c.n, lh.data(), lh.data() + c.n, rows.data());
+    uint16_t* rows = rq.img.data() + skip;
+    const size_t values = rq.img.size() - skip;
+    bcast_payload(ring_, rows, values * 2, 0);
+    m_.set_images(c.n, lh.data(), lh.data() + c.n, rows);
     std::printf("serve: req %llu images: %d spans, %zu rows, sent to every rank in %.1f ms\n",
-                (unsigned long long)rq.h.req_id, c.n, rows.size() / fe::kImageDim, 1e3 * (now_s() - t0));
+                (unsigned long long)rq.h.req_id, c.n, values / fe::kImageDim, 1e3 * (now_s() - t0));
   }
 
   bool ended(Flight& f, uint32_t why) {
@@ -1587,6 +1895,11 @@ class Server {
   // Paused requests that their client cancelled, or that the server's stop ends, end now, not at their
   // turn; so do requests waiting for a slot.
   void sweep() {
+    if (image_.id) {
+      Session* s = find(image_.id);
+      const auto owner = s ? s->owner.lock() : ConnP{};
+      if (!owner || owner->dead || unix_now() - s->t_used > 600) release(image_.id);
+    }
     for (auto it = wait_.begin(); it != wait_.end();) {
       if (!Io::cancelled(*it)) {
         ++it;
@@ -1619,6 +1932,19 @@ class Server {
     const bool released = later_.erase(h.session_id) > 0;  // the front-end let it go meanwhile
     forget_evicted();
     Session* S = (h.flags & fe::kFlagKeep) && !released ? find(h.session_id) : nullptr;
+    if (!released && !S && why != fe::kCancelled && cache_image(f.rq)) {
+      Session* x = find(h.session_id);
+      if (x && x->share >= share_stride()) {
+        x->t_used = unix_now();
+        if (image_.id) release(image_.id);
+        image_.id = h.session_id;
+        image_.spans = std::move(f.rq.spans);
+        // At most one retained embedding buffer. Larger requests are still
+        // eligible for the text prefix before their first image.
+        if (f.rq.img.capacity() <= (32u << 20) / sizeof(uint16_t)) image_.rows = std::move(f.rq.img);
+        S = x;
+      }
+    }
     if (S) thin(*S);
     const model::Model::StateInfo si = S ? m_.state_info(S->h) : model::Model::StateInfo{};
     const DecodeEnd* de = &f.de;
@@ -1680,6 +2006,7 @@ class Server {
   Io& io_;
   const size_t budget_;  // the store's bytes kept between requests (the rest: room for the next one)
   std::map<uint64_t, Session> sess_;
+  ImagePrefix image_;
   std::vector<uint64_t> slot_;  // the session whose working state each slot holds (0: none)
   std::deque<Flight> rot_;      // requests between their first token and their end, in turn
   std::deque<Request> held_, ready_, wait_;  // submits for a session in flight; those let go when it ended;

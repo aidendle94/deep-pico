@@ -1,0 +1,2267 @@
+{
+  "prompts": {
+    "prose": "Write a detailed, vivid short story (about 600 words) about a lighthouse keeper who discovers that the light is being used to send messages to ships that do not exist.",
+    "code": "Write a complete, well-commented Python module implementing a thread-safe LRU cache with TTL expiry, including a small CLI demo and unit tests using unittest.",
+    "agentic": "You are refactoring a large codebase. Explain step by step, with concrete shell commands and code diffs, how you would migrate a Flask application with SQLAlchemy models to FastAPI with async SQLAlchemy, preserving all endpoints and tests.",
+    "json": "Produce a JSON array of 25 fictional employees. Each object must have id, name, email, department, title, salary, start_date (ISO), skills (array of 3 strings) and manager_id (or null).",
+    "middle": "The key zone should be required. Fix just this field in the Zod schema. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nimport { z } from \"zod\";\n\nexport const Row = z.object({\n  label: z.string().max(237).optional(),\n  size: z.string().max(471).optional(),\n  zip_code: z.string().max(466).optional(),\n  index: z.string().max(367).optional(),\n  region: z.string().max(138).optional(),\n  part: z.string().max(405).optional(),\n  age: z.string().max(40).optional(),\n  rank: z.string().max(280).optional(),\n  terminal: z.string().max(21).optional(),\n  weight: z.string().max(23).optional(),\n  timestamp: z.string().max(451).optional(),\n  count: z.string().max(335).optional(),\n  private: z.string().max(260).optional(),\n  city: z.string().max(377).optional(),\n  zone: z.string().max(308).optional(),\n  owner: z.string().max(498).optional(),\n  radius: z.string().max(57).optional(),\n  country: z.string().max(55).optional(),\n  quantity: z.string().max(33).optional(),\n  data: z.string().max(334).optional(),\n  price: z.string().max(68).optional(),\n  county: z.string().max(266).optional(),\n  day: z.string().max(388).optional(),\n  class_id: z.string().max(244).optional(),\n  max_size: z.string().max(253).optional(),\n  view: z.string().max(158).optional(),\n});\n\nexport type Row = z.infer<typeof Row>;\n",
+    "frequent": "Change every maximum length to 160 in this TypeScript schema. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nimport { z } from \"zod\";\n\nexport const Row = z.object({\n  label: z.string().max(237).optional(),\n  size: z.string().max(471).optional(),\n  zip_code: z.string().max(466).optional(),\n  index: z.string().max(367).optional(),\n  region: z.string().max(138).optional(),\n  part: z.string().max(405).optional(),\n  age: z.string().max(40).optional(),\n  rank: z.string().max(280).optional(),\n  terminal: z.string().max(21).optional(),\n  weight: z.string().max(23).optional(),\n  timestamp: z.string().max(451).optional(),\n  count: z.string().max(335).optional(),\n  private: z.string().max(260).optional(),\n  city: z.string().max(377).optional(),\n  zone: z.string().max(308).optional(),\n  owner: z.string().max(498).optional(),\n  radius: z.string().max(57).optional(),\n  country: z.string().max(55).optional(),\n  quantity: z.string().max(33).optional(),\n  data: z.string().max(334).optional(),\n  price: z.string().max(68).optional(),\n  county: z.string().max(266).optional(),\n  day: z.string().max(388).optional(),\n  class_id: z.string().max(244).optional(),\n  max_size: z.string().max(253).optional(),\n  view: z.string().max(158).optional(),\n});\n\nexport type Row = z.infer<typeof Row>;\n",
+    "first": "Add a concise docstring to class Config. Do not change any fields. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nimport os\n\n\nclass Config:\n    label = os.environ.get(\"APP_LABEL\", \"a75\")\n    size = os.environ.get(\"APP_SIZE\", \"M63\")\n    zip_code = os.environ.get(\"APP_ZIP_CODE\", \"b36\")\n    index = os.environ.get(\"APP_INDEX\", \"c19\")\n    region = os.environ.get(\"APP_REGION\", \"y72\")\n    part = os.environ.get(\"APP_PART\", \"X6\")\n    age = os.environ.get(\"APP_AGE\", \"o28\")\n    rank = os.environ.get(\"APP_RANK\", \"t90\")\n    terminal = os.environ.get(\"APP_TERMINAL\", \"f50\")\n    weight = os.environ.get(\"APP_WEIGHT\", \"v64\")\n    timestamp = os.environ.get(\"APP_TIMESTAMP\", \"Z79\")\n    count = os.environ.get(\"APP_COUNT\", \"s59\")\n    private = os.environ.get(\"APP_PRIVATE\", \"y90\")\n    city = os.environ.get(\"APP_CITY\", \"N59\")\n    zone = os.environ.get(\"APP_ZONE\", \"K84\")\n    owner = os.environ.get(\"APP_OWNER\", \"e38\")\n    radius = os.environ.get(\"APP_RADIUS\", \"z33\")\n    country = os.environ.get(\"APP_COUNTRY\", \"N1\")\n    quantity = os.environ.get(\"APP_QUANTITY\", \"l8\")\n    data = os.environ.get(\"APP_DATA\", \"E12\")\n",
+    "end": "Add a module-level `default_config = Config()` at the end of this file. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nimport os\n\n\nclass Config:\n    label = os.environ.get(\"APP_LABEL\", \"a75\")\n    size = os.environ.get(\"APP_SIZE\", \"M63\")\n    zip_code = os.environ.get(\"APP_ZIP_CODE\", \"b36\")\n    index = os.environ.get(\"APP_INDEX\", \"c19\")\n    region = os.environ.get(\"APP_REGION\", \"y72\")\n    part = os.environ.get(\"APP_PART\", \"X6\")\n    age = os.environ.get(\"APP_AGE\", \"o28\")\n    rank = os.environ.get(\"APP_RANK\", \"t90\")\n    terminal = os.environ.get(\"APP_TERMINAL\", \"f50\")\n    weight = os.environ.get(\"APP_WEIGHT\", \"v64\")\n    timestamp = os.environ.get(\"APP_TIMESTAMP\", \"Z79\")\n    count = os.environ.get(\"APP_COUNT\", \"s59\")\n    private = os.environ.get(\"APP_PRIVATE\", \"y90\")\n    city = os.environ.get(\"APP_CITY\", \"N59\")\n    zone = os.environ.get(\"APP_ZONE\", \"K84\")\n    owner = os.environ.get(\"APP_OWNER\", \"e38\")\n    radius = os.environ.get(\"APP_RADIUS\", \"z33\")\n    country = os.environ.get(\"APP_COUNTRY\", \"N1\")\n    quantity = os.environ.get(\"APP_QUANTITY\", \"l8\")\n    data = os.environ.get(\"APP_DATA\", \"E12\")\n",
+    "repeat": "Replace src with x consistently in this SQL query. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nSELECT\n    coalesce(src.label, 0) AS label,\n    coalesce(src.size, 0) AS size,\n    coalesce(src.zip_code, 0) AS zip_code,\n    coalesce(src.index, 0) AS index,\n    coalesce(src.region, 0) AS region,\n    coalesce(src.part, 0) AS part,\n    coalesce(src.age, 0) AS age,\n    coalesce(src.rank, 0) AS rank,\n    coalesce(src.terminal, 0) AS terminal,\n    coalesce(src.weight, 0) AS weight,\n    coalesce(src.timestamp, 0) AS timestamp,\n    coalesce(src.count, 0) AS count,\n    coalesce(src.private, 0) AS private,\n    coalesce(src.city, 0) AS city,\n    coalesce(src.zone, 0) AS zone,\n    coalesce(src.owner, 0) AS owner,\n    coalesce(src.radius, 0) AS radius,\n    coalesce(src.country, 0) AS country,\n    coalesce(src.quantity, 0) AS quantity,\n    coalesce(src.data, 0) AS data,\n    coalesce(src.price, 0) AS price,\n    coalesce(src.county, 0) AS county,\n    coalesce(src.day, 0) AS day,\n    coalesce(src.class_id, 0) AS class_id,\n    coalesce(src.max_size, 0) AS max_size,\n    coalesce(src.view, 0) AS view\nFROM invoice_items AS src;\n",
+    "rewrite": "Replace coalesce calls with an equivalent CASE expression in this SQL query. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\nSELECT\n    coalesce(src.label, 0) AS label,\n    coalesce(src.size, 0) AS size,\n    coalesce(src.zip_code, 0) AS zip_code,\n    coalesce(src.index, 0) AS index,\n    coalesce(src.region, 0) AS region,\n    coalesce(src.part, 0) AS part,\n    coalesce(src.age, 0) AS age,\n    coalesce(src.rank, 0) AS rank,\n    coalesce(src.terminal, 0) AS terminal,\n    coalesce(src.weight, 0) AS weight,\n    coalesce(src.timestamp, 0) AS timestamp,\n    coalesce(src.count, 0) AS count,\n    coalesce(src.private, 0) AS private,\n    coalesce(src.city, 0) AS city,\n    coalesce(src.zone, 0) AS zone,\n    coalesce(src.owner, 0) AS owner,\n    coalesce(src.radius, 0) AS radius,\n    coalesce(src.country, 0) AS country,\n    coalesce(src.quantity, 0) AS quantity,\n    coalesce(src.data, 0) AS data,\n    coalesce(src.price, 0) AS price,\n    coalesce(src.county, 0) AS county,\n    coalesce(src.day, 0) AS day,\n    coalesce(src.class_id, 0) AS class_id,\n    coalesce(src.max_size, 0) AS max_size,\n    coalesce(src.view, 0) AS view\nFROM invoice_items AS src;\n",
+    "multiple": "Change the timeout for endpoint-region and endpoint-count to 30. Return the whole updated file with no markdown or commentary. Preserve unrelated text.\n\n---\n# Route for label\n- name: endpoint-label\n  path: /label/:id\n  timeout: 30\n# Route for size\n- name: endpoint-size\n  path: /size/:id\n  timeout: 47\n# Route for zip_code\n- name: endpoint-zip_code\n  path: /zip_code/:id\n  timeout: 23\n# Route for index\n- name: endpoint-index\n  path: /index/:id\n  timeout: 30\n# Route for region\n- name: endpoint-region\n  path: /region/:id\n  timeout: 55\n# Route for part\n- name: endpoint-part\n  path: /part/:id\n  timeout: 18\n# Route for age\n- name: endpoint-age\n  path: /age/:id\n  timeout: 56\n# Route for rank\n- name: endpoint-rank\n  path: /rank/:id\n  timeout: 18\n# Route for terminal\n- name: endpoint-terminal\n  path: /terminal/:id\n  timeout: 58\n# Route for weight\n- name: endpoint-weight\n  path: /weight/:id\n  timeout: 47\n# Route for timestamp\n- name: endpoint-timestamp\n  path: /timestamp/:id\n  timeout: 57\n# Route for count\n- name: endpoint-count\n  path: /count/:id\n  timeout: 46\n# Route for private\n- name: endpoint-private\n  path: /private/:id\n  timeout: 29\n# Route for city\n- name: endpoint-city\n  path: /city/:id\n  timeout: 59\n# Route for zone\n- name: endpoint-zone\n  path: /zone/:id\n  timeout: 33\n",
+    "explain": "Write a concise review of this code, then tests for it, without repeating the code verbatim.\n\nimport os\n\n\nclass Config:\n    label = os.environ.get(\"APP_LABEL\", \"a75\")\n    size = os.environ.get(\"APP_SIZE\", \"M63\")\n    zip_code = os.environ.get(\"APP_ZIP_CODE\", \"b36\")\n    index = os.environ.get(\"APP_INDEX\", \"c19\")\n    region = os.environ.get(\"APP_REGION\", \"y72\")\n    part = os.environ.get(\"APP_PART\", \"X6\")\n    age = os.environ.get(\"APP_AGE\", \"o28\")\n    rank = os.environ.get(\"APP_RANK\", \"t90\")\n    terminal = os.environ.get(\"APP_TERMINAL\", \"f50\")\n    weight = os.environ.get(\"APP_WEIGHT\", \"v64\")\n    timestamp = os.environ.get(\"APP_TIMESTAMP\", \"Z79\")\n    count = os.environ.get(\"APP_COUNT\", \"s59\")\n    private = os.environ.get(\"APP_PRIVATE\", \"y90\")\n    city = os.environ.get(\"APP_CITY\", \"N59\")\n    zone = os.environ.get(\"APP_ZONE\", \"K84\")\n    owner = os.environ.get(\"APP_OWNER\", \"e38\")\n    radius = os.environ.get(\"APP_RADIUS\", \"z33\")\n    country = os.environ.get(\"APP_COUNTRY\", \"N1\")\n    quantity = os.environ.get(\"APP_QUANTITY\", \"l8\")\n    data = os.environ.get(\"APP_DATA\", \"E12\")\n",
+    "python/edit_0": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.title = row.get(\"title\")\n        self.level = row.get(\"level\")\n        self.year = row.get(\"year\")\n        self.label = row.get(\"label\")\n        self.name = row.get(\"name\")\n        self.page = row.get(\"page\")\n        self.country = row.get(\"country\")\n        self.code = row.get(\"code\")\n        self.quantity = row.get(\"quantity\")\n        self.week = row.get(\"week\")\n        self.note = row.get(\"note\")\n        self.street = row.get(\"street\")\n        self.price = row.get(\"price\")\n        self.channel = row.get(\"channel\")\n        self.uuid = row.get(\"uuid\")\n        self.person = row.get(\"person\")\n        self.age = row.get(\"age\")\n        self.state = row.get(\"state\")\n        self.batch = row.get(\"batch\")\n        self.avatar = row.get(\"avatar\")\n        self.status = row.get(\"status\")\n        self.owner = row.get(\"owner\")\n        self.active = row.get(\"active\")\n        self.date = row.get(\"date\")\n\n    def as_dict(self):\n        return {\n            \"title\": self.title,\n            \"level\": self.level,\n            \"year\": self.year,\n            \"label\": self.label,\n            \"name\": self.name,\n            \"page\": self.page,\n            \"country\": self.country,\n            \"code\": self.code,\n            \"quantity\": self.quantity,\n            \"week\": self.week,\n            \"note\": self.note,\n            \"street\": self.street,\n            \"price\": self.price,\n            \"channel\": self.channel,\n            \"uuid\": self.uuid,\n            \"person\": self.person,\n            \"age\": self.age,\n            \"state\": self.state,\n            \"batch\": self.batch,\n            \"avatar\": self.avatar,\n            \"status\": self.status,\n            \"owner\": self.owner,\n            \"active\": self.active,\n            \"date\": self.date,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_1": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.state = row.get(\"state\")\n        self.limit = row.get(\"limit\")\n        self.week = row.get(\"week\")\n        self.date = row.get(\"date\")\n        self.name = row.get(\"name\")\n        self.price = row.get(\"price\")\n        self.year = row.get(\"year\")\n        self.age = row.get(\"age\")\n        self.created = row.get(\"created\")\n        self.street = row.get(\"street\")\n        self.day = row.get(\"day\")\n        self.person = row.get(\"person\")\n        self.label = row.get(\"label\")\n        self.parent = row.get(\"parent\")\n        self.message = row.get(\"message\")\n        self.count = row.get(\"count\")\n        self.code = row.get(\"code\")\n        self.active = row.get(\"active\")\n        self.uuid = row.get(\"uuid\")\n        self.level = row.get(\"level\")\n        self.location = row.get(\"location\")\n        self.batch = row.get(\"batch\")\n        self.page = row.get(\"page\")\n        self.status = row.get(\"status\")\n\n    def as_dict(self):\n        return {\n            \"state\": self.state,\n            \"limit\": self.limit,\n            \"week\": self.week,\n            \"date\": self.date,\n            \"name\": self.name,\n            \"price\": self.price,\n            \"year\": self.year,\n            \"age\": self.age,\n            \"created\": self.created,\n            \"street\": self.street,\n            \"day\": self.day,\n            \"person\": self.person,\n            \"label\": self.label,\n            \"parent\": self.parent,\n            \"message\": self.message,\n            \"count\": self.count,\n            \"code\": self.code,\n            \"active\": self.active,\n            \"uuid\": self.uuid,\n            \"level\": self.level,\n            \"location\": self.location,\n            \"batch\": self.batch,\n            \"page\": self.page,\n            \"status\": self.status,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_2": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.title = row.get(\"title\")\n        self.channel = row.get(\"channel\")\n        self.region = row.get(\"region\")\n        self.parent = row.get(\"parent\")\n        self.count = row.get(\"count\")\n        self.message = row.get(\"message\")\n        self.weight = row.get(\"weight\")\n        self.created = row.get(\"created\")\n        self.key = row.get(\"key\")\n        self.limit = row.get(\"limit\")\n        self.state = row.get(\"state\")\n        self.date = row.get(\"date\")\n        self.day = row.get(\"day\")\n        self.active = row.get(\"active\")\n        self.quantity = row.get(\"quantity\")\n        self.week = row.get(\"week\")\n        self.note = row.get(\"note\")\n        self.product = row.get(\"product\")\n        self.price = row.get(\"price\")\n        self.age = row.get(\"age\")\n        self.batch = row.get(\"batch\")\n        self.code = row.get(\"code\")\n        self.page = row.get(\"page\")\n        self.uuid = row.get(\"uuid\")\n\n    def as_dict(self):\n        return {\n            \"title\": self.title,\n            \"channel\": self.channel,\n            \"region\": self.region,\n            \"parent\": self.parent,\n            \"count\": self.count,\n            \"message\": self.message,\n            \"weight\": self.weight,\n            \"created\": self.created,\n            \"key\": self.key,\n            \"limit\": self.limit,\n            \"state\": self.state,\n            \"date\": self.date,\n            \"day\": self.day,\n            \"active\": self.active,\n            \"quantity\": self.quantity,\n            \"week\": self.week,\n            \"note\": self.note,\n            \"product\": self.product,\n            \"price\": self.price,\n            \"age\": self.age,\n            \"batch\": self.batch,\n            \"code\": self.code,\n            \"page\": self.page,\n            \"uuid\": self.uuid,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_3": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.week = row.get(\"week\")\n        self.street = row.get(\"street\")\n        self.avatar = row.get(\"avatar\")\n        self.uuid = row.get(\"uuid\")\n        self.price = row.get(\"price\")\n        self.quantity = row.get(\"quantity\")\n        self.kind = row.get(\"kind\")\n        self.note = row.get(\"note\")\n        self.key = row.get(\"key\")\n        self.state = row.get(\"state\")\n        self.title = row.get(\"title\")\n        self.count = row.get(\"count\")\n        self.id = row.get(\"id\")\n        self.batch = row.get(\"batch\")\n        self.message = row.get(\"message\")\n        self.active = row.get(\"active\")\n        self.date = row.get(\"date\")\n        self.channel = row.get(\"channel\")\n        self.year = row.get(\"year\")\n        self.parent = row.get(\"parent\")\n        self.code = row.get(\"code\")\n        self.age = row.get(\"age\")\n        self.day = row.get(\"day\")\n        self.owner = row.get(\"owner\")\n\n    def as_dict(self):\n        return {\n            \"week\": self.week,\n            \"street\": self.street,\n            \"avatar\": self.avatar,\n            \"uuid\": self.uuid,\n            \"price\": self.price,\n            \"quantity\": self.quantity,\n            \"kind\": self.kind,\n            \"note\": self.note,\n            \"key\": self.key,\n            \"state\": self.state,\n            \"title\": self.title,\n            \"count\": self.count,\n            \"id\": self.id,\n            \"batch\": self.batch,\n            \"message\": self.message,\n            \"active\": self.active,\n            \"date\": self.date,\n            \"channel\": self.channel,\n            \"year\": self.year,\n            \"parent\": self.parent,\n            \"code\": self.code,\n            \"age\": self.age,\n            \"day\": self.day,\n            \"owner\": self.owner,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_4": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.uuid = row.get(\"uuid\")\n        self.label = row.get(\"label\")\n        self.avatar = row.get(\"avatar\")\n        self.status = row.get(\"status\")\n        self.week = row.get(\"week\")\n        self.record = row.get(\"record\")\n        self.limit = row.get(\"limit\")\n        self.year = row.get(\"year\")\n        self.active = row.get(\"active\")\n        self.owner = row.get(\"owner\")\n        self.price = row.get(\"price\")\n        self.batch = row.get(\"batch\")\n        self.weight = row.get(\"weight\")\n        self.message = row.get(\"message\")\n        self.name = row.get(\"name\")\n        self.channel = row.get(\"channel\")\n        self.note = row.get(\"note\")\n        self.title = row.get(\"title\")\n        self.id = row.get(\"id\")\n        self.parent = row.get(\"parent\")\n        self.level = row.get(\"level\")\n        self.state = row.get(\"state\")\n        self.country = row.get(\"country\")\n        self.street = row.get(\"street\")\n\n    def as_dict(self):\n        return {\n            \"uuid\": self.uuid,\n            \"label\": self.label,\n            \"avatar\": self.avatar,\n            \"status\": self.status,\n            \"week\": self.week,\n            \"record\": self.record,\n            \"limit\": self.limit,\n            \"year\": self.year,\n            \"active\": self.active,\n            \"owner\": self.owner,\n            \"price\": self.price,\n            \"batch\": self.batch,\n            \"weight\": self.weight,\n            \"message\": self.message,\n            \"name\": self.name,\n            \"channel\": self.channel,\n            \"note\": self.note,\n            \"title\": self.title,\n            \"id\": self.id,\n            \"parent\": self.parent,\n            \"level\": self.level,\n            \"state\": self.state,\n            \"country\": self.country,\n            \"street\": self.street,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_5": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.uuid = row.get(\"uuid\")\n        self.page = row.get(\"page\")\n        self.quantity = row.get(\"quantity\")\n        self.street = row.get(\"street\")\n        self.title = row.get(\"title\")\n        self.limit = row.get(\"limit\")\n        self.day = row.get(\"day\")\n        self.note = row.get(\"note\")\n        self.owner = row.get(\"owner\")\n        self.age = row.get(\"age\")\n        self.location = row.get(\"location\")\n        self.active = row.get(\"active\")\n        self.week = row.get(\"week\")\n        self.label = row.get(\"label\")\n        self.year = row.get(\"year\")\n        self.region = row.get(\"region\")\n        self.country = row.get(\"country\")\n        self.state = row.get(\"state\")\n        self.price = row.get(\"price\")\n        self.record = row.get(\"record\")\n        self.kind = row.get(\"kind\")\n        self.product = row.get(\"product\")\n        self.batch = row.get(\"batch\")\n        self.name = row.get(\"name\")\n\n    def as_dict(self):\n        return {\n            \"uuid\": self.uuid,\n            \"page\": self.page,\n            \"quantity\": self.quantity,\n            \"street\": self.street,\n            \"title\": self.title,\n            \"limit\": self.limit,\n            \"day\": self.day,\n            \"note\": self.note,\n            \"owner\": self.owner,\n            \"age\": self.age,\n            \"location\": self.location,\n            \"active\": self.active,\n            \"week\": self.week,\n            \"label\": self.label,\n            \"year\": self.year,\n            \"region\": self.region,\n            \"country\": self.country,\n            \"state\": self.state,\n            \"price\": self.price,\n            \"record\": self.record,\n            \"kind\": self.kind,\n            \"product\": self.product,\n            \"batch\": self.batch,\n            \"name\": self.name,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_6": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.country = row.get(\"country\")\n        self.owner = row.get(\"owner\")\n        self.note = row.get(\"note\")\n        self.level = row.get(\"level\")\n        self.date = row.get(\"date\")\n        self.id = row.get(\"id\")\n        self.state = row.get(\"state\")\n        self.year = row.get(\"year\")\n        self.message = row.get(\"message\")\n        self.title = row.get(\"title\")\n        self.person = row.get(\"person\")\n        self.count = row.get(\"count\")\n        self.page = row.get(\"page\")\n        self.avatar = row.get(\"avatar\")\n        self.key = row.get(\"key\")\n        self.label = row.get(\"label\")\n        self.age = row.get(\"age\")\n        self.street = row.get(\"street\")\n        self.location = row.get(\"location\")\n        self.active = row.get(\"active\")\n        self.status = row.get(\"status\")\n        self.product = row.get(\"product\")\n        self.record = row.get(\"record\")\n        self.channel = row.get(\"channel\")\n\n    def as_dict(self):\n        return {\n            \"country\": self.country,\n            \"owner\": self.owner,\n            \"note\": self.note,\n            \"level\": self.level,\n            \"date\": self.date,\n            \"id\": self.id,\n            \"state\": self.state,\n            \"year\": self.year,\n            \"message\": self.message,\n            \"title\": self.title,\n            \"person\": self.person,\n            \"count\": self.count,\n            \"page\": self.page,\n            \"avatar\": self.avatar,\n            \"key\": self.key,\n            \"label\": self.label,\n            \"age\": self.age,\n            \"street\": self.street,\n            \"location\": self.location,\n            \"active\": self.active,\n            \"status\": self.status,\n            \"product\": self.product,\n            \"record\": self.record,\n            \"channel\": self.channel,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_7": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.created = row.get(\"created\")\n        self.location = row.get(\"location\")\n        self.name = row.get(\"name\")\n        self.street = row.get(\"street\")\n        self.level = row.get(\"level\")\n        self.page = row.get(\"page\")\n        self.message = row.get(\"message\")\n        self.key = row.get(\"key\")\n        self.year = row.get(\"year\")\n        self.code = row.get(\"code\")\n        self.region = row.get(\"region\")\n        self.uuid = row.get(\"uuid\")\n        self.week = row.get(\"week\")\n        self.count = row.get(\"count\")\n        self.owner = row.get(\"owner\")\n        self.state = row.get(\"state\")\n        self.date = row.get(\"date\")\n        self.batch = row.get(\"batch\")\n        self.weight = row.get(\"weight\")\n        self.product = row.get(\"product\")\n        self.record = row.get(\"record\")\n        self.status = row.get(\"status\")\n        self.age = row.get(\"age\")\n        self.day = row.get(\"day\")\n\n    def as_dict(self):\n        return {\n            \"created\": self.created,\n            \"location\": self.location,\n            \"name\": self.name,\n            \"street\": self.street,\n            \"level\": self.level,\n            \"page\": self.page,\n            \"message\": self.message,\n            \"key\": self.key,\n            \"year\": self.year,\n            \"code\": self.code,\n            \"region\": self.region,\n            \"uuid\": self.uuid,\n            \"week\": self.week,\n            \"count\": self.count,\n            \"owner\": self.owner,\n            \"state\": self.state,\n            \"date\": self.date,\n            \"batch\": self.batch,\n            \"weight\": self.weight,\n            \"product\": self.product,\n            \"record\": self.record,\n            \"status\": self.status,\n            \"age\": self.age,\n            \"day\": self.day,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_8": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.name = row.get(\"name\")\n        self.note = row.get(\"note\")\n        self.street = row.get(\"street\")\n        self.year = row.get(\"year\")\n        self.state = row.get(\"state\")\n        self.parent = row.get(\"parent\")\n        self.message = row.get(\"message\")\n        self.record = row.get(\"record\")\n        self.price = row.get(\"price\")\n        self.page = row.get(\"page\")\n        self.uuid = row.get(\"uuid\")\n        self.location = row.get(\"location\")\n        self.created = row.get(\"created\")\n        self.id = row.get(\"id\")\n        self.batch = row.get(\"batch\")\n        self.code = row.get(\"code\")\n        self.region = row.get(\"region\")\n        self.label = row.get(\"label\")\n        self.week = row.get(\"week\")\n        self.title = row.get(\"title\")\n        self.kind = row.get(\"kind\")\n        self.age = row.get(\"age\")\n        self.country = row.get(\"country\")\n        self.count = row.get(\"count\")\n\n    def as_dict(self):\n        return {\n            \"name\": self.name,\n            \"note\": self.note,\n            \"street\": self.street,\n            \"year\": self.year,\n            \"state\": self.state,\n            \"parent\": self.parent,\n            \"message\": self.message,\n            \"record\": self.record,\n            \"price\": self.price,\n            \"page\": self.page,\n            \"uuid\": self.uuid,\n            \"location\": self.location,\n            \"created\": self.created,\n            \"id\": self.id,\n            \"batch\": self.batch,\n            \"code\": self.code,\n            \"region\": self.region,\n            \"label\": self.label,\n            \"week\": self.week,\n            \"title\": self.title,\n            \"kind\": self.kind,\n            \"age\": self.age,\n            \"country\": self.country,\n            \"count\": self.count,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_9": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.age = row.get(\"age\")\n        self.label = row.get(\"label\")\n        self.owner = row.get(\"owner\")\n        self.avatar = row.get(\"avatar\")\n        self.quantity = row.get(\"quantity\")\n        self.kind = row.get(\"kind\")\n        self.level = row.get(\"level\")\n        self.name = row.get(\"name\")\n        self.created = row.get(\"created\")\n        self.page = row.get(\"page\")\n        self.record = row.get(\"record\")\n        self.key = row.get(\"key\")\n        self.message = row.get(\"message\")\n        self.limit = row.get(\"limit\")\n        self.year = row.get(\"year\")\n        self.state = row.get(\"state\")\n        self.day = row.get(\"day\")\n        self.count = row.get(\"count\")\n        self.code = row.get(\"code\")\n        self.region = row.get(\"region\")\n        self.product = row.get(\"product\")\n        self.price = row.get(\"price\")\n        self.street = row.get(\"street\")\n        self.active = row.get(\"active\")\n\n    def as_dict(self):\n        return {\n            \"age\": self.age,\n            \"label\": self.label,\n            \"owner\": self.owner,\n            \"avatar\": self.avatar,\n            \"quantity\": self.quantity,\n            \"kind\": self.kind,\n            \"level\": self.level,\n            \"name\": self.name,\n            \"created\": self.created,\n            \"page\": self.page,\n            \"record\": self.record,\n            \"key\": self.key,\n            \"message\": self.message,\n            \"limit\": self.limit,\n            \"year\": self.year,\n            \"state\": self.state,\n            \"day\": self.day,\n            \"count\": self.count,\n            \"code\": self.code,\n            \"region\": self.region,\n            \"product\": self.product,\n            \"price\": self.price,\n            \"street\": self.street,\n            \"active\": self.active,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_10": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.key = row.get(\"key\")\n        self.region = row.get(\"region\")\n        self.price = row.get(\"price\")\n        self.channel = row.get(\"channel\")\n        self.date = row.get(\"date\")\n        self.parent = row.get(\"parent\")\n        self.owner = row.get(\"owner\")\n        self.product = row.get(\"product\")\n        self.status = row.get(\"status\")\n        self.batch = row.get(\"batch\")\n        self.name = row.get(\"name\")\n        self.week = row.get(\"week\")\n        self.id = row.get(\"id\")\n        self.street = row.get(\"street\")\n        self.age = row.get(\"age\")\n        self.created = row.get(\"created\")\n        self.person = row.get(\"person\")\n        self.active = row.get(\"active\")\n        self.uuid = row.get(\"uuid\")\n        self.label = row.get(\"label\")\n        self.location = row.get(\"location\")\n        self.record = row.get(\"record\")\n        self.state = row.get(\"state\")\n        self.limit = row.get(\"limit\")\n\n    def as_dict(self):\n        return {\n            \"key\": self.key,\n            \"region\": self.region,\n            \"price\": self.price,\n            \"channel\": self.channel,\n            \"date\": self.date,\n            \"parent\": self.parent,\n            \"owner\": self.owner,\n            \"product\": self.product,\n            \"status\": self.status,\n            \"batch\": self.batch,\n            \"name\": self.name,\n            \"week\": self.week,\n            \"id\": self.id,\n            \"street\": self.street,\n            \"age\": self.age,\n            \"created\": self.created,\n            \"person\": self.person,\n            \"active\": self.active,\n            \"uuid\": self.uuid,\n            \"label\": self.label,\n            \"location\": self.location,\n            \"record\": self.record,\n            \"state\": self.state,\n            \"limit\": self.limit,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_11": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.parent = row.get(\"parent\")\n        self.created = row.get(\"created\")\n        self.record = row.get(\"record\")\n        self.year = row.get(\"year\")\n        self.active = row.get(\"active\")\n        self.price = row.get(\"price\")\n        self.title = row.get(\"title\")\n        self.week = row.get(\"week\")\n        self.label = row.get(\"label\")\n        self.country = row.get(\"country\")\n        self.kind = row.get(\"kind\")\n        self.note = row.get(\"note\")\n        self.avatar = row.get(\"avatar\")\n        self.level = row.get(\"level\")\n        self.date = row.get(\"date\")\n        self.person = row.get(\"person\")\n        self.id = row.get(\"id\")\n        self.street = row.get(\"street\")\n        self.uuid = row.get(\"uuid\")\n        self.weight = row.get(\"weight\")\n        self.page = row.get(\"page\")\n        self.location = row.get(\"location\")\n        self.channel = row.get(\"channel\")\n        self.key = row.get(\"key\")\n\n    def as_dict(self):\n        return {\n            \"parent\": self.parent,\n            \"created\": self.created,\n            \"record\": self.record,\n            \"year\": self.year,\n            \"active\": self.active,\n            \"price\": self.price,\n            \"title\": self.title,\n            \"week\": self.week,\n            \"label\": self.label,\n            \"country\": self.country,\n            \"kind\": self.kind,\n            \"note\": self.note,\n            \"avatar\": self.avatar,\n            \"level\": self.level,\n            \"date\": self.date,\n            \"person\": self.person,\n            \"id\": self.id,\n            \"street\": self.street,\n            \"uuid\": self.uuid,\n            \"weight\": self.weight,\n            \"page\": self.page,\n            \"location\": self.location,\n            \"channel\": self.channel,\n            \"key\": self.key,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_12": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.owner = row.get(\"owner\")\n        self.quantity = row.get(\"quantity\")\n        self.date = row.get(\"date\")\n        self.year = row.get(\"year\")\n        self.batch = row.get(\"batch\")\n        self.region = row.get(\"region\")\n        self.level = row.get(\"level\")\n        self.page = row.get(\"page\")\n        self.active = row.get(\"active\")\n        self.channel = row.get(\"channel\")\n        self.uuid = row.get(\"uuid\")\n        self.key = row.get(\"key\")\n        self.location = row.get(\"location\")\n        self.weight = row.get(\"weight\")\n        self.title = row.get(\"title\")\n        self.age = row.get(\"age\")\n        self.person = row.get(\"person\")\n        self.country = row.get(\"country\")\n        self.note = row.get(\"note\")\n        self.id = row.get(\"id\")\n        self.state = row.get(\"state\")\n        self.limit = row.get(\"limit\")\n        self.price = row.get(\"price\")\n        self.day = row.get(\"day\")\n\n    def as_dict(self):\n        return {\n            \"owner\": self.owner,\n            \"quantity\": self.quantity,\n            \"date\": self.date,\n            \"year\": self.year,\n            \"batch\": self.batch,\n            \"region\": self.region,\n            \"level\": self.level,\n            \"page\": self.page,\n            \"active\": self.active,\n            \"channel\": self.channel,\n            \"uuid\": self.uuid,\n            \"key\": self.key,\n            \"location\": self.location,\n            \"weight\": self.weight,\n            \"title\": self.title,\n            \"age\": self.age,\n            \"person\": self.person,\n            \"country\": self.country,\n            \"note\": self.note,\n            \"id\": self.id,\n            \"state\": self.state,\n            \"limit\": self.limit,\n            \"price\": self.price,\n            \"day\": self.day,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_13": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.name = row.get(\"name\")\n        self.day = row.get(\"day\")\n        self.limit = row.get(\"limit\")\n        self.age = row.get(\"age\")\n        self.weight = row.get(\"weight\")\n        self.code = row.get(\"code\")\n        self.record = row.get(\"record\")\n        self.active = row.get(\"active\")\n        self.year = row.get(\"year\")\n        self.avatar = row.get(\"avatar\")\n        self.date = row.get(\"date\")\n        self.quantity = row.get(\"quantity\")\n        self.count = row.get(\"count\")\n        self.person = row.get(\"person\")\n        self.page = row.get(\"page\")\n        self.label = row.get(\"label\")\n        self.country = row.get(\"country\")\n        self.region = row.get(\"region\")\n        self.week = row.get(\"week\")\n        self.status = row.get(\"status\")\n        self.location = row.get(\"location\")\n        self.level = row.get(\"level\")\n        self.created = row.get(\"created\")\n        self.key = row.get(\"key\")\n\n    def as_dict(self):\n        return {\n            \"name\": self.name,\n            \"day\": self.day,\n            \"limit\": self.limit,\n            \"age\": self.age,\n            \"weight\": self.weight,\n            \"code\": self.code,\n            \"record\": self.record,\n            \"active\": self.active,\n            \"year\": self.year,\n            \"avatar\": self.avatar,\n            \"date\": self.date,\n            \"quantity\": self.quantity,\n            \"count\": self.count,\n            \"person\": self.person,\n            \"page\": self.page,\n            \"label\": self.label,\n            \"country\": self.country,\n            \"region\": self.region,\n            \"week\": self.week,\n            \"status\": self.status,\n            \"location\": self.location,\n            \"level\": self.level,\n            \"created\": self.created,\n            \"key\": self.key,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_14": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.product = row.get(\"product\")\n        self.location = row.get(\"location\")\n        self.quantity = row.get(\"quantity\")\n        self.week = row.get(\"week\")\n        self.created = row.get(\"created\")\n        self.day = row.get(\"day\")\n        self.price = row.get(\"price\")\n        self.region = row.get(\"region\")\n        self.year = row.get(\"year\")\n        self.active = row.get(\"active\")\n        self.status = row.get(\"status\")\n        self.date = row.get(\"date\")\n        self.uuid = row.get(\"uuid\")\n        self.level = row.get(\"level\")\n        self.country = row.get(\"country\")\n        self.state = row.get(\"state\")\n        self.id = row.get(\"id\")\n        self.age = row.get(\"age\")\n        self.count = row.get(\"count\")\n        self.note = row.get(\"note\")\n        self.message = row.get(\"message\")\n        self.kind = row.get(\"kind\")\n        self.batch = row.get(\"batch\")\n        self.avatar = row.get(\"avatar\")\n\n    def as_dict(self):\n        return {\n            \"product\": self.product,\n            \"location\": self.location,\n            \"quantity\": self.quantity,\n            \"week\": self.week,\n            \"created\": self.created,\n            \"day\": self.day,\n            \"price\": self.price,\n            \"region\": self.region,\n            \"year\": self.year,\n            \"active\": self.active,\n            \"status\": self.status,\n            \"date\": self.date,\n            \"uuid\": self.uuid,\n            \"level\": self.level,\n            \"country\": self.country,\n            \"state\": self.state,\n            \"id\": self.id,\n            \"age\": self.age,\n            \"count\": self.count,\n            \"note\": self.note,\n            \"message\": self.message,\n            \"kind\": self.kind,\n            \"batch\": self.batch,\n            \"avatar\": self.avatar,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "python/edit_15": "Our API client needs to serialize this Python class deterministically. Only change encode to sort keys and produce compact JSON without extra whitespace. Return the full modified file unchanged elsewhere, no Markdown or commentary.\n\nimport json\n\n\nclass Payload:\n    def __init__(self, row):\n        self.uuid = row.get(\"uuid\")\n        self.location = row.get(\"location\")\n        self.parent = row.get(\"parent\")\n        self.level = row.get(\"level\")\n        self.label = row.get(\"label\")\n        self.page = row.get(\"page\")\n        self.product = row.get(\"product\")\n        self.limit = row.get(\"limit\")\n        self.person = row.get(\"person\")\n        self.street = row.get(\"street\")\n        self.record = row.get(\"record\")\n        self.note = row.get(\"note\")\n        self.created = row.get(\"created\")\n        self.batch = row.get(\"batch\")\n        self.country = row.get(\"country\")\n        self.channel = row.get(\"channel\")\n        self.owner = row.get(\"owner\")\n        self.quantity = row.get(\"quantity\")\n        self.kind = row.get(\"kind\")\n        self.day = row.get(\"day\")\n        self.year = row.get(\"year\")\n        self.weight = row.get(\"weight\")\n        self.title = row.get(\"title\")\n        self.region = row.get(\"region\")\n\n    def as_dict(self):\n        return {\n            \"uuid\": self.uuid,\n            \"location\": self.location,\n            \"parent\": self.parent,\n            \"level\": self.level,\n            \"label\": self.label,\n            \"page\": self.page,\n            \"product\": self.product,\n            \"limit\": self.limit,\n            \"person\": self.person,\n            \"street\": self.street,\n            \"record\": self.record,\n            \"note\": self.note,\n            \"created\": self.created,\n            \"batch\": self.batch,\n            \"country\": self.country,\n            \"channel\": self.channel,\n            \"owner\": self.owner,\n            \"quantity\": self.quantity,\n            \"kind\": self.kind,\n            \"day\": self.day,\n            \"year\": self.year,\n            \"weight\": self.weight,\n            \"title\": self.title,\n            \"region\": self.region,\n        }\n\n    def encode(self):\n        return json.dumps(self.as_dict())\n",
+    "code/agent_0": "You are fixing inventory_be1d0e54e45d. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_1": "You are fixing inventory_2b315fabcf15. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_2": "You are fixing inventory_af3b31664551. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_3": "You are fixing inventory_67fbfae6cf11. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_4": "You are fixing inventory_4218886252bd. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_5": "You are fixing inventory_8f8133f386f7. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_6": "You are fixing inventory_51f61560b484. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_7": "You are fixing inventory_eb9c1bf56c45. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_8": "You are fixing inventory_29fad9b263df. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_9": "You are fixing inventory_789709eb49a7. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_10": "You are fixing inventory_03d10300f623. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_11": "You are fixing inventory_7e233b588418. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_12": "You are fixing inventory_4ee5108898b4. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_13": "You are fixing inventory_b79914cb8c57. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_14": "You are fixing inventory_4a75f43bffea. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases.",
+    "code/agent_15": "You are fixing inventory_2f4345f58e3e. The cache currently blocks all tenants on one lock. Implement an async Python cache with per-key request coalescing, TTL, stale-while-revalidate, a bounded entry count, and well-defined task cancellation. First describe your patch plan and then write code and pytest cases."
+  },
+  "bursts": [
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "100bde97b9",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 384,
+          "sha256": "7008ce6de52e532a486b9fc7fecae8ea6d92f28721c3ae7217424b259f3560b5"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "2ccb748d18",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "15db5f42a019cdaf1e84187ae0c5bcd48fb906994b0592d795f43672bf72a062"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "0cc1fec1b0",
+          "task": "agentic",
+          "prompt_tokens": 70,
+          "completion_tokens": 384,
+          "sha256": "243aded0cb2a7eb8b71c97f472f88ec3b334bfc484aa59a643b05372b0d5cc78"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "0d73a87cdf",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 384,
+          "sha256": "dad7bf74f5435bc013ea14a3ed37e6a418ee6a1842db850a04e5387bb0785189"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "f752f0d326",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "3ffade1427c0b857f36eccdb5fa8bfa11c6d586e58904fd759b7c59d1420d51c"
+        },
+        {
+          "job": "b9de6acc01",
+          "task": "code",
+          "prompt_tokens": 48,
+          "completion_tokens": 384,
+          "sha256": "685898be392af583a58d947d3c1240b83df5cbda5441c10740ea8fc95e077482"
+        },
+        {
+          "job": "110e94ec04",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 384,
+          "sha256": "cd622454293690e1db8eaea78393956593167f5c3e3028c280338fd56e68c244"
+        },
+        {
+          "job": "6a29e1cf63",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 384,
+          "sha256": "c760a7af3822965a98c0e20df0214e8e0331963c4df6dd7ab5406ea199d225a4"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "cf06095d5d",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "76e923f3de82ee6e44e4245b3c2ee582f3e86c4dc13d5de79333785f96d72a85"
+        },
+        {
+          "job": "8b147610b8",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "443721a406c41ffc0ce3e5cd6289b537d5df19511549dfe57c401fa23fa53caa"
+        },
+        {
+          "job": "87134ad3a2",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 384,
+          "sha256": "3a36e1d707511eaf62caf0d6855ff7008b3c3d79ae87bea902ea995036a23689"
+        },
+        {
+          "job": "fa125f26ed",
+          "task": "json",
+          "prompt_tokens": 61,
+          "completion_tokens": 384,
+          "sha256": "2058113593c5507a4c97a204a9fdf2d2d264946f5368c4b0f97b190f95afbaca"
+        },
+        {
+          "job": "c30e2de2e3",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 384,
+          "sha256": "48609c50c24aefc846db94046fc0a3beab8ae30ed5a88b79c19c1ddca572227b"
+        },
+        {
+          "job": "36a3609c16",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "4751b9831205dc6e51acea2f16c9c4fdb7062309db4c93d0bfa7658d320b43aa"
+        },
+        {
+          "job": "fe261e21ac",
+          "task": "agentic",
+          "prompt_tokens": 66,
+          "completion_tokens": 384,
+          "sha256": "ebd14267bc11f43c15cf18bfecada10188da784299ebec9828be00cb4e04b32f"
+        },
+        {
+          "job": "4bfc96bff0",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 384,
+          "sha256": "0edabdafea3332324dbea8735fe825a5172b1c12313e4251e4b6c7bb8f9e2472"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "e4c441ba9f",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 384,
+          "sha256": "e8207604d1918b6ad7cee8003958d9b98ad5105f841e8deadd3850524c98e97a"
+        },
+        {
+          "job": "3e7d4f981e",
+          "task": "code",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "8679cf55a0190ba8d0a28d1512818e13149711a8cc6a829d25473726db54b96f"
+        },
+        {
+          "job": "33f54da80c",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 384,
+          "sha256": "55c95e367579c2c8e61f616b3ae45be23d5ee212a6a26daa74c82625bf4bffd0"
+        },
+        {
+          "job": "b362a76a29",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 384,
+          "sha256": "2c3351ed32b9e308ac5c58e8f56b885b2abe7a3445d322dbda80e0db8f371b5f"
+        },
+        {
+          "job": "bfbe8ba607",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "badb5399ff7e455952d6e9ad07816155daec4825dce733d4fde7614e9dc42724"
+        },
+        {
+          "job": "b9577b2b5f",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 384,
+          "sha256": "8b506da2b9c40df0997c5be97f2ca909b62028c2faf932d82ab9874b5f166aa7"
+        },
+        {
+          "job": "02f85c5a68",
+          "task": "agentic",
+          "prompt_tokens": 69,
+          "completion_tokens": 384,
+          "sha256": "71db2251deaf76d5b99ad2c3d9af0bcf21a451556b1cf9b61f30dbdb0509fee7"
+        },
+        {
+          "job": "fbc0e51f4b",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 384,
+          "sha256": "0edabdafea3332324dbea8735fe825a5172b1c12313e4251e4b6c7bb8f9e2472"
+        },
+        {
+          "job": "fddfd65723",
+          "task": "prose",
+          "prompt_tokens": 50,
+          "completion_tokens": 384,
+          "sha256": "5fcef09be145200974b85547e2ef06300498edbcfde0e30f50fcf605b0b265bc"
+        },
+        {
+          "job": "2a483dc120",
+          "task": "code",
+          "prompt_tokens": 48,
+          "completion_tokens": 384,
+          "sha256": "df31547e43d209042436f085a99c8865f796caa7d934ec8dce29efa945389f3e"
+        },
+        {
+          "job": "0fd6ba6c9b",
+          "task": "agentic",
+          "prompt_tokens": 70,
+          "completion_tokens": 384,
+          "sha256": "83df8feead3cd6f14420515477fd9dc0455b571ad0dcca609c73294eb81c36f8"
+        },
+        {
+          "job": "c1824c009d",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 384,
+          "sha256": "2058113593c5507a4c97a204a9fdf2d2d264946f5368c4b0f97b190f95afbaca"
+        },
+        {
+          "job": "04caa78a0c",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 384,
+          "sha256": "9384652af1badcef25996c61d02e97234b507d3cf53f60d45f9d2a05898cb3ca"
+        },
+        {
+          "job": "ba1a2060e9",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "c72272d9f42e6c9e654ed05c23721d28f25e8b76a806f3d890bcec2dbd67e607"
+        },
+        {
+          "job": "2b1eeaa6c8",
+          "task": "agentic",
+          "prompt_tokens": 70,
+          "completion_tokens": 384,
+          "sha256": "140b455862d0264720920cbce8f70e7cfb0a1b306b19379340c1181c9a624425"
+        },
+        {
+          "job": "5dead395bd",
+          "task": "json",
+          "prompt_tokens": 61,
+          "completion_tokens": 384,
+          "sha256": "e61ff4fdaf4e57cd4d28ed67257b1f36bbccb92704fd0c3956f1ecfbc02246bc"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "37266f9395",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "47ff1913bffe9cf85f23e133d7618fed1b940ff69c8bf939c2ecc203374468a9"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "951f9169a1",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "775ce8b1392249ba914ed0b92a79acd8ef569f6ee7b4de1499ad6cb2c52bb7c3"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "4e1e70c4b9",
+          "task": "agentic",
+          "prompt_tokens": 71,
+          "completion_tokens": 384,
+          "sha256": "b8da86379c07756c29eedbb6c805d439a5dcac909c73c4e05cc082871bf9f6dd"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "5cd203cda1",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 384,
+          "sha256": "01f127cf3740aeffd5a878e551cb28ae3b94e9f67ce70df079a46d415733b633"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "823e2015e4",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 384,
+          "sha256": "8d2e5b10a9f907cd856545cbb91e902d0ac823e9c47a21c90ae6c2efc57c1fdc"
+        },
+        {
+          "job": "48e8fd93a6",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 384,
+          "sha256": "002f1568e840b184f638c7bf5ae6e6bf368e03f5e060d13bd9793eed9a0b8105"
+        },
+        {
+          "job": "00154f9c83",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 384,
+          "sha256": "24b76ed295cac909523f98e2ce848bf043ab735f42293b73c75aadcba722e3d5"
+        },
+        {
+          "job": "cb9a7f1c83",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 384,
+          "sha256": "02ed42fe97cc1645bb9a39092c2739ae0b67bf34161be4eb2640ca65468be640"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "13dd9b889b",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 384,
+          "sha256": "eeefa0eff9d0406963aebdf0ceadcbdb9bbf8ae0c45995e4e6831956519deebf"
+        },
+        {
+          "job": "e66d0c91dd",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "2ab449f941c4880578b065d626ab444da76845501d5c739694421e2600682bca"
+        },
+        {
+          "job": "5b73ee94c0",
+          "task": "agentic",
+          "prompt_tokens": 69,
+          "completion_tokens": 384,
+          "sha256": "9bc2ec8845bc9f175f514d897e07ef41ff0c761e25c572df2bf8841f47ed1caa"
+        },
+        {
+          "job": "2ea3329634",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 384,
+          "sha256": "4fb17757977b1c0b31f45f3ebac05c9371402d61b80f49799411c6eafbca2fec"
+        },
+        {
+          "job": "0e44d2522d",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 384,
+          "sha256": "9c74b4d8c2d0fa540747799de3fd6b4b27ae23a7ac0cd57e703070c455593a63"
+        },
+        {
+          "job": "24ab09a0f6",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 384,
+          "sha256": "4fbfefc8d65668765eb1366c2bcd66aba254ed5df48829f138ce05f2dd161769"
+        },
+        {
+          "job": "e7ba564297",
+          "task": "agentic",
+          "prompt_tokens": 66,
+          "completion_tokens": 384,
+          "sha256": "0bd068d332e9af1a3c13acf600a72d4c9a66c6d313d9ecf12bcde6598fe407c2"
+        },
+        {
+          "job": "2513e392f7",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 384,
+          "sha256": "b074844f02f483c5e017bc61f28d995049d1896f70b2d785b47038aa2f7fca0c"
+        }
+      ]
+    },
+    {
+      "suite": "general",
+      "limit": 384,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "5bf7501424",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "3e8772fb3e18ef4605cbd0a2283bdd63cdab95abb5af4ef1195a1c66198e6235"
+        },
+        {
+          "job": "5f5834e7f9",
+          "task": "code",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "b4624b05974c953b8fad58e805212dce26122e2043829af6ca4c302b5a5c2040"
+        },
+        {
+          "job": "40fb46208b",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 384,
+          "sha256": "07adcb7eb72e5b746e03c7c59ae77e5de2401a1b1d009eddc538b4099b7dcc9d"
+        },
+        {
+          "job": "1bef4d9606",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 384,
+          "sha256": "fb67d38ddd7d77d7c6c507ef8e4dbb2aced19d133644a7a579b0dddb042fd6a3"
+        },
+        {
+          "job": "c56cdd6f23",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 384,
+          "sha256": "5a36e27aa257c15c2eebd4d777a82e5d007510031b3860a2bae75e34ab0367ef"
+        },
+        {
+          "job": "7ff1a7f815",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 384,
+          "sha256": "5e08f1fc82a95651ccd2b87f96c0e292371b968abffee73881721ddbacebb078"
+        },
+        {
+          "job": "7972a0537b",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 384,
+          "sha256": "8d99dc78020e4b80cb52b3330d231f400b42e023ad28f2855906e152c4a8c514"
+        },
+        {
+          "job": "ee1c352438",
+          "task": "json",
+          "prompt_tokens": 61,
+          "completion_tokens": 384,
+          "sha256": "561fd145bbd311646d581325b22d0aac7b456738fa699243cb206eda283493bf"
+        },
+        {
+          "job": "3e11ae7ba1",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 384,
+          "sha256": "73c657fc7feb2ba9984bbcf406aa24228510ef3e79823c3222a6879cb6d3e206"
+        },
+        {
+          "job": "685172da89",
+          "task": "code",
+          "prompt_tokens": 47,
+          "completion_tokens": 384,
+          "sha256": "5a5199199a887c9168d4782cafdde1131c726f7c42062fb6a8db774bab13f5d1"
+        },
+        {
+          "job": "ba7c32669d",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 384,
+          "sha256": "4d9d623f18a03df23f90d0a04e7ef38fefc23a9d6af12f2cbc9cf31d2f996c3f"
+        },
+        {
+          "job": "42c23cb65b",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 384,
+          "sha256": "0edabdafea3332324dbea8735fe825a5172b1c12313e4251e4b6c7bb8f9e2472"
+        },
+        {
+          "job": "6fa534937c",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 384,
+          "sha256": "97573e274f8830454c2a307fbab50a2e40b0efb9755398cc86af532edbeb03f7"
+        },
+        {
+          "job": "19c22f3613",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 384,
+          "sha256": "818ac69a051f1f2a8a19ac64788d6f2fddaa714a4c4bbfa4ce3bac85d91d0d30"
+        },
+        {
+          "job": "cd8dfc9e7f",
+          "task": "agentic",
+          "prompt_tokens": 69,
+          "completion_tokens": 384,
+          "sha256": "8ab6ef55a434f4dd6314109b7d6642beb0e2feda5d201f4e201845fb39070c32"
+        },
+        {
+          "job": "482b35c8eb",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 384,
+          "sha256": "57da9d5f42b9f2dc9a07a30dc6fb75b9af454dc4c25f363d349e4b110498d16f"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "edf46349ef",
+          "task": "middle",
+          "prompt_tokens": 391,
+          "completion_tokens": 343,
+          "sha256": "62e4a94e7c7726029e651c18a2b0915fb3478d320b1cd9545903e7f8354242ee"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "819f41b8b3",
+          "task": "frequent",
+          "prompt_tokens": 391,
+          "completion_tokens": 345,
+          "sha256": "f89724fdc51e42c9badd730be91104d3ccdded1725b60f6db3ab3f4360c0ded0"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "6e7b091d2b",
+          "task": "first",
+          "prompt_tokens": 386,
+          "completion_tokens": 346,
+          "sha256": "92d1f359761ff68d1f9d8529ce2c0a25569b4167ee91d0eae19090b1bfc7d697"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "07ab5ebf38",
+          "task": "end",
+          "prompt_tokens": 386,
+          "completion_tokens": 341,
+          "sha256": "13dc7791eed01002fd9cbb1afb1ee7560c799549a5adbe8da66cd828f8baae3c"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "007d8c78ab",
+          "task": "repeat",
+          "prompt_tokens": 382,
+          "completion_tokens": 339,
+          "sha256": "d9653a6d970209fd84fc83ff436bbd3ffbf17e98c4e91441d506776aaa678127"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "a8a045f112",
+          "task": "rewrite",
+          "prompt_tokens": 385,
+          "completion_tokens": 484,
+          "sha256": "58d20b984ae9446b6f0a97aa4cf1a2257090c86746a92c153db7d9e13dab7177"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "2255c10aa3",
+          "task": "multiple",
+          "prompt_tokens": 431,
+          "completion_tokens": 382,
+          "sha256": "aeff8fa4d33eed7a3c52dfad37519021088c1499e17326a72bfd65725c009907"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "797dd1d20c",
+          "task": "explain",
+          "prompt_tokens": 372,
+          "completion_tokens": 512,
+          "sha256": "b21548c88e48b6acd6b1d46d5ae0f9d5dd37053b78d2bb8a83809a81a0f3a5d2"
+        }
+      ]
+    },
+    {
+      "suite": "edits",
+      "limit": 512,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "56fcd8c5d7",
+          "task": "middle",
+          "prompt_tokens": 395,
+          "completion_tokens": 343,
+          "sha256": "62e4a94e7c7726029e651c18a2b0915fb3478d320b1cd9545903e7f8354242ee"
+        },
+        {
+          "job": "dbf4c3eeb0",
+          "task": "frequent",
+          "prompt_tokens": 391,
+          "completion_tokens": 345,
+          "sha256": "f89724fdc51e42c9badd730be91104d3ccdded1725b60f6db3ab3f4360c0ded0"
+        },
+        {
+          "job": "3d408946ef",
+          "task": "first",
+          "prompt_tokens": 383,
+          "completion_tokens": 347,
+          "sha256": "3c1575bcf8b51ddd5705971eb3f42b0d8e91f6524f4eedbfd0de08a870f3fdf4"
+        },
+        {
+          "job": "cf5f2a9e55",
+          "task": "end",
+          "prompt_tokens": 387,
+          "completion_tokens": 341,
+          "sha256": "13dc7791eed01002fd9cbb1afb1ee7560c799549a5adbe8da66cd828f8baae3c"
+        },
+        {
+          "job": "c3ed8cb3e3",
+          "task": "repeat",
+          "prompt_tokens": 383,
+          "completion_tokens": 339,
+          "sha256": "d9653a6d970209fd84fc83ff436bbd3ffbf17e98c4e91441d506776aaa678127"
+        },
+        {
+          "job": "689aa4d071",
+          "task": "rewrite",
+          "prompt_tokens": 385,
+          "completion_tokens": 484,
+          "sha256": "58d20b984ae9446b6f0a97aa4cf1a2257090c86746a92c153db7d9e13dab7177"
+        },
+        {
+          "job": "ec06799509",
+          "task": "multiple",
+          "prompt_tokens": 428,
+          "completion_tokens": 382,
+          "sha256": "aeff8fa4d33eed7a3c52dfad37519021088c1499e17326a72bfd65725c009907"
+        },
+        {
+          "job": "7963223782",
+          "task": "explain",
+          "prompt_tokens": 370,
+          "completion_tokens": 512,
+          "sha256": "115b7438cd95b38bf30c2d3b7a0fa0963e0ec93c54b7123882bf577fe13c82dd"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "3c91d2fae1",
+          "task": "prose",
+          "prompt_tokens": 80,
+          "completion_tokens": 384,
+          "sha256": "a2440737ca83a36b71f32f7ae22228a5c0f8c2826ba9dbd27aaa2c76aecc8236"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "552089990f",
+          "task": "code",
+          "prompt_tokens": 73,
+          "completion_tokens": 384,
+          "sha256": "a56c851d01b6e0216e5a94652a073552d8bc07b06dc2392df39a44a1f6aab7af"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "c40b960a24",
+          "task": "agentic",
+          "prompt_tokens": 93,
+          "completion_tokens": 384,
+          "sha256": "d4e51e567a136a59735803dfb41a2e509025911f3da7745ac900dad2053f2dda"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "72f7dfe721",
+          "task": "json",
+          "prompt_tokens": 89,
+          "completion_tokens": 384,
+          "sha256": "bbb3d8b67d6b7373525d80d259837fdd220c3a6c31fa12f0a67adcd292166ee2"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "31ef928123",
+          "task": "prose",
+          "prompt_tokens": 76,
+          "completion_tokens": 384,
+          "sha256": "936f0226782df77d1b48f87cbb2dd286d36228089b8e1a8dfff81da12bd070ae"
+        },
+        {
+          "job": "517664e4d7",
+          "task": "code",
+          "prompt_tokens": 75,
+          "completion_tokens": 384,
+          "sha256": "a39c5958bbd1bc46c8716bed02b7b3533c771b0e6cf8d36b04dded954220953f"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "b1f2deeac4",
+          "task": "prose",
+          "prompt_tokens": 79,
+          "completion_tokens": 384,
+          "sha256": "ed15a31914fbecaf73fd8c3e6e5cfe33f1850f0ce976e28d147724ac615458f1"
+        },
+        {
+          "job": "039b8f48a8",
+          "task": "code",
+          "prompt_tokens": 76,
+          "completion_tokens": 384,
+          "sha256": "5ce33b96423af0371711c58562c8c1fa67fc5e466d1023eb3626d330e62f46f6"
+        },
+        {
+          "job": "90ab4e677c",
+          "task": "agentic",
+          "prompt_tokens": 94,
+          "completion_tokens": 384,
+          "sha256": "ff49502de61eacfbd036392eb76cf33acb95cae71430d42c11e51adf1bdb43f8"
+        },
+        {
+          "job": "bb7e753cc0",
+          "task": "json",
+          "prompt_tokens": 88,
+          "completion_tokens": 384,
+          "sha256": "db3bb8d1af6594a0d9507ae0764cc871d3d9526ee77622b125412c098816cbaa"
+        },
+        {
+          "job": "52f0ee2a26",
+          "task": "prose",
+          "prompt_tokens": 79,
+          "completion_tokens": 384,
+          "sha256": "59923d24530caa1324039840291638214b62baa717dc7490c044916fe8c76721"
+        },
+        {
+          "job": "cda595f260",
+          "task": "code",
+          "prompt_tokens": 73,
+          "completion_tokens": 384,
+          "sha256": "cfd8f6bc216278b1b14821bc6c938ebb63c2dd547bea241c8ac0b54784323ea7"
+        },
+        {
+          "job": "3235dc644d",
+          "task": "agentic",
+          "prompt_tokens": 93,
+          "completion_tokens": 384,
+          "sha256": "8c6d1126e65ffc47351bbeb7aaa89f30ebf17fff5681fa7eb114de3d080a690a"
+        },
+        {
+          "job": "274c3b5547",
+          "task": "json",
+          "prompt_tokens": 89,
+          "completion_tokens": 384,
+          "sha256": "d4d59e89f6dcc806959e9aaa15c9930aad1b86c64298540c01a9ad5c2b479a11"
+        }
+      ]
+    },
+    {
+      "suite": "reasoning",
+      "limit": 384,
+      "thinking": true,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "a99ff9dbee",
+          "task": "prose",
+          "prompt_tokens": 77,
+          "completion_tokens": 384,
+          "sha256": "de69c5e77a1870c617e7a2e4380453628b5f71a0e6b3741b1df04f09a9a75105"
+        },
+        {
+          "job": "2f130d0efe",
+          "task": "code",
+          "prompt_tokens": 75,
+          "completion_tokens": 384,
+          "sha256": "a5cdc53161a54c11c93fecc462c351fb6225a0d15ee0926f0575ec150c736cf7"
+        },
+        {
+          "job": "54463b9743",
+          "task": "agentic",
+          "prompt_tokens": 93,
+          "completion_tokens": 384,
+          "sha256": "10b31679bf8dcad9ebddd63d1d22a2c5f52bc8e65ae4ba073358aa0a8ec4480e"
+        },
+        {
+          "job": "c9f8c45179",
+          "task": "json",
+          "prompt_tokens": 89,
+          "completion_tokens": 384,
+          "sha256": "631019f3b64c20f6519c9553349c7fe1454cac9a5240f7908f8267d8d6b1c2b8"
+        },
+        {
+          "job": "70c0e92062",
+          "task": "prose",
+          "prompt_tokens": 78,
+          "completion_tokens": 384,
+          "sha256": "c6fddea2099690d55b7f26878d303a91d84a755e83d99b8cf113f3c671d0f29f"
+        },
+        {
+          "job": "d3f2133fa1",
+          "task": "code",
+          "prompt_tokens": 75,
+          "completion_tokens": 384,
+          "sha256": "b8275e18499c5ec829147522bf2e43dc2df1d2160e8f0066673812ce27ccb95b"
+        },
+        {
+          "job": "58e6f01992",
+          "task": "agentic",
+          "prompt_tokens": 94,
+          "completion_tokens": 384,
+          "sha256": "7b405afc4481ad95560d182745c28a04b6972c094f4fd651ef42a7a1502cd97a"
+        },
+        {
+          "job": "bc47bbc4aa",
+          "task": "json",
+          "prompt_tokens": 87,
+          "completion_tokens": 384,
+          "sha256": "3e6652efa024e3de28398365ddcc6f998f4d827893ff063d16613b24d1b3e84f"
+        },
+        {
+          "job": "09153d341a",
+          "task": "prose",
+          "prompt_tokens": 77,
+          "completion_tokens": 384,
+          "sha256": "455daf043a1fb3356c263a02c02f1780f9c2a860dcda499a6e2c626100b256d1"
+        },
+        {
+          "job": "64c134e0de",
+          "task": "code",
+          "prompt_tokens": 75,
+          "completion_tokens": 384,
+          "sha256": "79256403b8d627357d5b596d5342540b1038a469cbf6693415461497ae5a917c"
+        },
+        {
+          "job": "ea1df96411",
+          "task": "agentic",
+          "prompt_tokens": 92,
+          "completion_tokens": 384,
+          "sha256": "7225522c385dbdc931ed8685ced009aedd7718485fadb8f32470d653dec9753b"
+        },
+        {
+          "job": "5b3a163633",
+          "task": "json",
+          "prompt_tokens": 89,
+          "completion_tokens": 384,
+          "sha256": "389008eb1296c84ed70dbd1ac672ad15f943f42f0a0625c2f8a0232ade793118"
+        },
+        {
+          "job": "df548082a7",
+          "task": "prose",
+          "prompt_tokens": 76,
+          "completion_tokens": 384,
+          "sha256": "8064e55b3419cdb19b479967d12f1c3e17d91349859245fe30a1ecf9c284da52"
+        },
+        {
+          "job": "77abff4255",
+          "task": "code",
+          "prompt_tokens": 74,
+          "completion_tokens": 384,
+          "sha256": "594802cdede0a4899ac37f5795c7280c256e9d6923d98fb1da80163cb53e9a15"
+        },
+        {
+          "job": "69dbc41f40",
+          "task": "agentic",
+          "prompt_tokens": 93,
+          "completion_tokens": 384,
+          "sha256": "040d4cdea427f9e7d5bd2a8fbe471c8eb7d3270addb94690a5c72a8e415ee602"
+        },
+        {
+          "job": "d771544728",
+          "task": "json",
+          "prompt_tokens": 86,
+          "completion_tokens": 384,
+          "sha256": "fcbe45a7b28c2c528d1f99a09242003c984ee69c0940813dae2c5146c62024f6"
+        }
+      ]
+    },
+    {
+      "suite": "python",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "abcec80b72",
+          "task": "python/edit_0",
+          "prompt_tokens": 504,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        }
+      ]
+    },
+    {
+      "suite": "python",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "898608c9d2",
+          "task": "python/edit_0",
+          "prompt_tokens": 505,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        },
+        {
+          "job": "6846c30c97",
+          "task": "python/edit_1",
+          "prompt_tokens": 495,
+          "completion_tokens": 320,
+          "sha256": "70b7055d1013b758ff508bf9c3983ee4bccf1a174fbab22f0f8932f68ac7968f"
+        },
+        {
+          "job": "3d338072f5",
+          "task": "python/edit_2",
+          "prompt_tokens": 499,
+          "completion_tokens": 320,
+          "sha256": "404bcc498abbed65c6500fde01dd462123e0bbcdc6d0179486bd615558e7a8cf"
+        },
+        {
+          "job": "4fc86de995",
+          "task": "python/edit_3",
+          "prompt_tokens": 502,
+          "completion_tokens": 320,
+          "sha256": "94f10492e09e0cac12353af913079f22104a4c089f76046262b7f05f7c27a0d9"
+        }
+      ]
+    },
+    {
+      "suite": "python",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "61e8a28217",
+          "task": "python/edit_0",
+          "prompt_tokens": 505,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        },
+        {
+          "job": "5730ca0a0b",
+          "task": "python/edit_1",
+          "prompt_tokens": 496,
+          "completion_tokens": 320,
+          "sha256": "70b7055d1013b758ff508bf9c3983ee4bccf1a174fbab22f0f8932f68ac7968f"
+        },
+        {
+          "job": "a2e1eea263",
+          "task": "python/edit_2",
+          "prompt_tokens": 499,
+          "completion_tokens": 320,
+          "sha256": "404bcc498abbed65c6500fde01dd462123e0bbcdc6d0179486bd615558e7a8cf"
+        },
+        {
+          "job": "a999947099",
+          "task": "python/edit_3",
+          "prompt_tokens": 500,
+          "completion_tokens": 320,
+          "sha256": "94f10492e09e0cac12353af913079f22104a4c089f76046262b7f05f7c27a0d9"
+        },
+        {
+          "job": "cc2fba38dd",
+          "task": "python/edit_4",
+          "prompt_tokens": 504,
+          "completion_tokens": 320,
+          "sha256": "041af677e0a72989597069d2380911d3f9a8bb24d86bc438305684955a18a2ce"
+        },
+        {
+          "job": "df10202cc4",
+          "task": "python/edit_5",
+          "prompt_tokens": 505,
+          "completion_tokens": 320,
+          "sha256": "6b15252d0a46604485f097ce404717581f30c64fd097f463bb2ae7fbd6cd7f8c"
+        },
+        {
+          "job": "22bb0ceb87",
+          "task": "python/edit_6",
+          "prompt_tokens": 499,
+          "completion_tokens": 320,
+          "sha256": "314fa7a71d9172788229e9c2aa50b1eac2d0572e6a619f0b6abc37ee4ea51e28"
+        },
+        {
+          "job": "8c174cf355",
+          "task": "python/edit_7",
+          "prompt_tokens": 496,
+          "completion_tokens": 320,
+          "sha256": "f9af950aab4bd42528840209ce48bbbbd8749469f5f69c517c9d54633385517b"
+        },
+        {
+          "job": "9ce508e007",
+          "task": "python/edit_8",
+          "prompt_tokens": 500,
+          "completion_tokens": 320,
+          "sha256": "8f7cdad61da055f7ebc20e0003c3a90f2c3cbf8d6570ae41967e2f95a087f117"
+        },
+        {
+          "job": "9162176fa1",
+          "task": "python/edit_9",
+          "prompt_tokens": 498,
+          "completion_tokens": 320,
+          "sha256": "c00ae437a1851ad00d653c98e58531dd3cef9691112b4608f71dca3d187c65cc"
+        },
+        {
+          "job": "4c69317738",
+          "task": "python/edit_10",
+          "prompt_tokens": 502,
+          "completion_tokens": 320,
+          "sha256": "2755ab8b1a7bf177b6207e79c2549c07c55ecd57b65ce6e3cfa3a6946d5775b2"
+        },
+        {
+          "job": "85f0518faa",
+          "task": "python/edit_11",
+          "prompt_tokens": 503,
+          "completion_tokens": 320,
+          "sha256": "49342f52b0987e92bef201dd2cbc00beb09f81a53754c382cbf59f72b65b6bef"
+        },
+        {
+          "job": "21282c942d",
+          "task": "python/edit_12",
+          "prompt_tokens": 502,
+          "completion_tokens": 320,
+          "sha256": "296bda6cf064e03fe51852b0f666770b58f59503b7bf54fcec3a19fe4acce6aa"
+        },
+        {
+          "job": "4fe1cb2597",
+          "task": "python/edit_13",
+          "prompt_tokens": 499,
+          "completion_tokens": 320,
+          "sha256": "6cb1f017c543b0c9a8df5024769dab8c1b10f38500a1513803701fef53eaa014"
+        },
+        {
+          "job": "5a5d50b340",
+          "task": "python/edit_14",
+          "prompt_tokens": 502,
+          "completion_tokens": 320,
+          "sha256": "143c6d1c90673b5e6daf11d0b45924cb632035076b76e8dd875712217221a377"
+        },
+        {
+          "job": "4d149f7c7d",
+          "task": "python/edit_15",
+          "prompt_tokens": 511,
+          "completion_tokens": 320,
+          "sha256": "d6606b1c397a2c6aa047747c2285e0a9a0e1eff30f432f8168047cade9b61241"
+        }
+      ]
+    },
+    {
+      "suite": "mixed",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "931387fb38",
+          "task": "python/edit_0",
+          "prompt_tokens": 503,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        }
+      ]
+    },
+    {
+      "suite": "mixed",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "dbeab75951",
+          "task": "python/edit_0",
+          "prompt_tokens": 503,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        },
+        {
+          "job": "9f183060c7",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 320,
+          "sha256": "464f05dfa092fb3287ceda92c0251de73b5ab6fe95edf8150b298eab1943435c"
+        },
+        {
+          "job": "f61488dbc3",
+          "task": "python/edit_2",
+          "prompt_tokens": 497,
+          "completion_tokens": 320,
+          "sha256": "404bcc498abbed65c6500fde01dd462123e0bbcdc6d0179486bd615558e7a8cf"
+        },
+        {
+          "job": "38816e4e60",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 320,
+          "sha256": "1c53b074ae7fbcbcae8e7a73e43e9ab16b6bc9e6fc9dd04f746f842bbcdbb7ce"
+        }
+      ]
+    },
+    {
+      "suite": "mixed",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "9d0a3a00b5",
+          "task": "python/edit_0",
+          "prompt_tokens": 508,
+          "completion_tokens": 320,
+          "sha256": "5a97a91861290c4d8f4adf8f929ad8002ac24d178416801f14c994f7f8cb099a"
+        },
+        {
+          "job": "462e514600",
+          "task": "code",
+          "prompt_tokens": 47,
+          "completion_tokens": 320,
+          "sha256": "d3246ec389ab27eceebb8b6581474cf5eec2c2e70165271396624bd66c942bea"
+        },
+        {
+          "job": "6ee72a88e3",
+          "task": "python/edit_2",
+          "prompt_tokens": 500,
+          "completion_tokens": 320,
+          "sha256": "404bcc498abbed65c6500fde01dd462123e0bbcdc6d0179486bd615558e7a8cf"
+        },
+        {
+          "job": "a63dbb5ffd",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 320,
+          "sha256": "8b0db9c5dc182e892434e395305a2b3e244259f8d85661952bd95fbd43946fe8"
+        },
+        {
+          "job": "0915cf2418",
+          "task": "python/edit_4",
+          "prompt_tokens": 504,
+          "completion_tokens": 320,
+          "sha256": "041af677e0a72989597069d2380911d3f9a8bb24d86bc438305684955a18a2ce"
+        },
+        {
+          "job": "8219354b02",
+          "task": "code",
+          "prompt_tokens": 48,
+          "completion_tokens": 320,
+          "sha256": "6747dc8b427054a5f05ee35996a5cd894f120b6db2be0382658e209a702357d8"
+        },
+        {
+          "job": "d02055dcb6",
+          "task": "python/edit_6",
+          "prompt_tokens": 498,
+          "completion_tokens": 320,
+          "sha256": "314fa7a71d9172788229e9c2aa50b1eac2d0572e6a619f0b6abc37ee4ea51e28"
+        },
+        {
+          "job": "0d42a5fab0",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 320,
+          "sha256": "af4e03aca240640a4b5f63376b06db2dbff530845e169ef954cf033095741fd7"
+        },
+        {
+          "job": "0fd99c410f",
+          "task": "python/edit_8",
+          "prompt_tokens": 501,
+          "completion_tokens": 320,
+          "sha256": "8f7cdad61da055f7ebc20e0003c3a90f2c3cbf8d6570ae41967e2f95a087f117"
+        },
+        {
+          "job": "0e5796128a",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 320,
+          "sha256": "ae3511025cd7025d669dec1b466adf754fa7ea8cd7935b0e76abfe9dd6afd819"
+        },
+        {
+          "job": "2f0176df2e",
+          "task": "python/edit_10",
+          "prompt_tokens": 504,
+          "completion_tokens": 320,
+          "sha256": "2755ab8b1a7bf177b6207e79c2549c07c55ecd57b65ce6e3cfa3a6946d5775b2"
+        },
+        {
+          "job": "95e3a299d9",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 320,
+          "sha256": "df3a787ce980d237f9718d717dacea1c053a6e61e21ce3ce326f09e729356205"
+        },
+        {
+          "job": "336435bfa3",
+          "task": "python/edit_12",
+          "prompt_tokens": 502,
+          "completion_tokens": 320,
+          "sha256": "296bda6cf064e03fe51852b0f666770b58f59503b7bf54fcec3a19fe4acce6aa"
+        },
+        {
+          "job": "4b78560c72",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 320,
+          "sha256": "854c85663b6bb8bda09d1485faf4bfb8d2fcb56f8deb3f98a6d79a8bf4f1fa05"
+        },
+        {
+          "job": "8607bba69f",
+          "task": "python/edit_14",
+          "prompt_tokens": 500,
+          "completion_tokens": 320,
+          "sha256": "143c6d1c90673b5e6daf11d0b45924cb632035076b76e8dd875712217221a377"
+        },
+        {
+          "job": "9bba7e2b66",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 320,
+          "sha256": "cc755c39794cb9934ffc1a2b6df2bc8910cbb84fb0c30e7ce017573de183a585"
+        }
+      ]
+    },
+    {
+      "suite": "code",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "a3d448ed66",
+          "task": "code/agent_0",
+          "prompt_tokens": 85,
+          "completion_tokens": 320,
+          "sha256": "24bdf3a0a3a486b086b29e3c1429475c2106d12e018f9bb3648b78cee58d492e"
+        }
+      ]
+    },
+    {
+      "suite": "code",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "6cb4f06603",
+          "task": "code/agent_0",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "847bf00dab1b11fc6a81edab4ca5fd56f3220443a355ac423fb7cfa7fd18c209"
+        },
+        {
+          "job": "0f86efd082",
+          "task": "code/agent_1",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "45119282bc223d6fa25337cc6936c7e2c651d0ca9eca0a8169ad8216939fb3e7"
+        },
+        {
+          "job": "fd51260e6b",
+          "task": "code/agent_2",
+          "prompt_tokens": 83,
+          "completion_tokens": 320,
+          "sha256": "b439e9383a17c88176e68c121db1d0c7628f04fd73eb75efdf1c40fe573adad3"
+        },
+        {
+          "job": "45af58accc",
+          "task": "code/agent_3",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "aef8efa9fd93cf391f17267431aad6806f5d84aaa0e5f138af90655e00f2693d"
+        }
+      ]
+    },
+    {
+      "suite": "code",
+      "limit": 320,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "f287bf318b",
+          "task": "code/agent_0",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "85b6eedac6849eafbff6f15aeab78ce2fef0b4f6165acecc466be0f72f5ebfe4"
+        },
+        {
+          "job": "f3c9fb2a30",
+          "task": "code/agent_1",
+          "prompt_tokens": 85,
+          "completion_tokens": 320,
+          "sha256": "b1148e3337c4ee02ab45b8100221c080b2a6cbaf3608290b2a0856b078658005"
+        },
+        {
+          "job": "c7c2f9dafb",
+          "task": "code/agent_2",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "9fcbd7ad50d753dc4e0b359fb7f8c59a0a8f583b69c09f46aeef194491f9d942"
+        },
+        {
+          "job": "44715a18dd",
+          "task": "code/agent_3",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "fa9196f3bc6c2eb0571ecdb58052051881c84084022524df2bd80b8407370ee9"
+        },
+        {
+          "job": "628b7fcd9b",
+          "task": "code/agent_4",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "dedb0e96762c24daa409f05109071354cf9885fb0fe0c556c659eafb17ab8708"
+        },
+        {
+          "job": "84439e14c5",
+          "task": "code/agent_5",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "e18d634d3526d0c002f1ff86fb88c5930ea38ad959f479eeb151216cefa1afd6"
+        },
+        {
+          "job": "f9f4fca3ae",
+          "task": "code/agent_6",
+          "prompt_tokens": 85,
+          "completion_tokens": 320,
+          "sha256": "73e0846d69b523aacab23ed0d8c722b04a1fe4cc099c19a60b43801ff834b20c"
+        },
+        {
+          "job": "3024ab2f90",
+          "task": "code/agent_7",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "7a5dd3fc8d5b2b21696ca4c23150993290c7a678388b4a1cdab7c6ed53582b96"
+        },
+        {
+          "job": "1f056d0382",
+          "task": "code/agent_8",
+          "prompt_tokens": 85,
+          "completion_tokens": 320,
+          "sha256": "c4e5c62a7211dcfca260263f1cb6941be126916a8380f72ac9ea19714e8b6644"
+        },
+        {
+          "job": "e911ef7a69",
+          "task": "code/agent_9",
+          "prompt_tokens": 83,
+          "completion_tokens": 320,
+          "sha256": "a5c929a52c799307b54005ffa858fdd638a80ca224cf377e6bf2ea3b7115e0af"
+        },
+        {
+          "job": "8504fa0df8",
+          "task": "code/agent_10",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "8f7fba7f0401ee55f1d31f101c3ce151e8a09797d71ec801e2a3bf227bb97cf2"
+        },
+        {
+          "job": "87d9143b82",
+          "task": "code/agent_11",
+          "prompt_tokens": 84,
+          "completion_tokens": 320,
+          "sha256": "5557dcfd1dee74c6cdd7ceff5dd5ea7226e1d2881a098eaba6dd2f0b224508aa"
+        },
+        {
+          "job": "92b14f9a30",
+          "task": "code/agent_12",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "0d0c7d7462b4f6382d4ee65493eceb4ab51469b80db8d77361da9921b7ade048"
+        },
+        {
+          "job": "5e519c85d1",
+          "task": "code/agent_13",
+          "prompt_tokens": 85,
+          "completion_tokens": 320,
+          "sha256": "0b43fceb5306b2c35f610adb8685dd22cc2ca64bf4e5e4d7419c37eb40e8d775"
+        },
+        {
+          "job": "32d3ff82d1",
+          "task": "code/agent_14",
+          "prompt_tokens": 87,
+          "completion_tokens": 320,
+          "sha256": "8749457b9bc48a8fd50f32cda2d918bc50cebc6c15c2fa0431bee59322015a4b"
+        },
+        {
+          "job": "f74af84ec9",
+          "task": "code/agent_15",
+          "prompt_tokens": 86,
+          "completion_tokens": 320,
+          "sha256": "a19761710b2abd985c0b14187e9f658c120b22b4749f65e51fdb2840750cddc5"
+        }
+      ]
+    },
+    {
+      "suite": "shared",
+      "limit": 128,
+      "thinking": false,
+      "lines": 400,
+      "requests": [
+        {
+          "job": "4a44b9d587",
+          "task": "prose",
+          "prompt_tokens": 9653,
+          "completion_tokens": 128,
+          "sha256": "cdf27112af0868b699f9894f6c1a54ccff8639183cf5ea9e322d16a859eb0991"
+        }
+      ]
+    },
+    {
+      "suite": "shared",
+      "limit": 128,
+      "thinking": false,
+      "lines": 400,
+      "requests": [
+        {
+          "job": "5e1a7f2f07",
+          "task": "prose",
+          "prompt_tokens": 9655,
+          "completion_tokens": 128,
+          "sha256": "1a504e2b77f23656da614f1191d3febec546f2b3579570ea2abeb47fac3b9ac5"
+        },
+        {
+          "job": "5e1a7f2f07",
+          "task": "code",
+          "prompt_tokens": 9652,
+          "completion_tokens": 128,
+          "sha256": "d55d40233c4639adb05661db29e820d35d2e0a5d7d7817056a70720c50a382f2"
+        },
+        {
+          "job": "5e1a7f2f07",
+          "task": "agentic",
+          "prompt_tokens": 9671,
+          "completion_tokens": 128,
+          "sha256": "9397462f208f2b9f6b06c71bd81e16a8fb0221d7ccce3cffd137a4ca27258cc0"
+        },
+        {
+          "job": "5e1a7f2f07",
+          "task": "json",
+          "prompt_tokens": 9666,
+          "completion_tokens": 128,
+          "sha256": "3c03a72011f91673ca39ab4b06d04960aa24b4bdf72e007dded5dae97859bcf0"
+        }
+      ]
+    },
+    {
+      "suite": "shared",
+      "limit": 128,
+      "thinking": false,
+      "lines": 400,
+      "requests": [
+        {
+          "job": "89f65d7b8d",
+          "task": "prose",
+          "prompt_tokens": 9654,
+          "completion_tokens": 128,
+          "sha256": "2ec02bce8e05ff53f939869c8b348abf0d544ac25199de666bdc0ca067bd364a"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "code",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "ba7ace4dde8b74964a8da54d29eb1631503e8b8c35204a0061115b1c15726676"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "agentic",
+          "prompt_tokens": 9670,
+          "completion_tokens": 128,
+          "sha256": "a03d844f5e06c0596aea4f978a2837dc81c249321e22f077c5e72b59bae8c09d"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "json",
+          "prompt_tokens": 9665,
+          "completion_tokens": 128,
+          "sha256": "f526e801e7b1c319da513e3922308d27afdc47db205276d02c7d31aae1046d01"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "prose",
+          "prompt_tokens": 9654,
+          "completion_tokens": 128,
+          "sha256": "75ccc60edebe8f8064bc431a6ac657e1eaae32eee0ea4af47b2fddf96ad4869f"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "code",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "d795a166d58ea00073afc17cdacec9b7d3d2cccd2d72843d24d9c6339d5a4da1"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "agentic",
+          "prompt_tokens": 9670,
+          "completion_tokens": 128,
+          "sha256": "bdaaf8bda2f9002f88b0b7a68f115ec84dd692e7489bfcc6a9cbd5bc5e2085b5"
+        },
+        {
+          "job": "89f65d7b8d",
+          "task": "json",
+          "prompt_tokens": 9665,
+          "completion_tokens": 128,
+          "sha256": "463d95b5d1fd7ddcdbca5a8c866e187c5c34c9b6133183a42ed5a8de48f153e0"
+        }
+      ]
+    },
+    {
+      "suite": "shared",
+      "limit": 128,
+      "thinking": false,
+      "lines": 400,
+      "requests": [
+        {
+          "job": "a08ba12e84",
+          "task": "prose",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "e62551aa9af1c556816419b10c52bac13e4539a5d53bd87752996b6ec9fd8308"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "code",
+          "prompt_tokens": 9648,
+          "completion_tokens": 128,
+          "sha256": "8496da0159f7ae9096535495df2e53bdac5a782b8059912f44b33d516aaa5903"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "agentic",
+          "prompt_tokens": 9667,
+          "completion_tokens": 128,
+          "sha256": "95cc3151ee9d8b0a2780b09db215d32fb85dafa869cb7ab75fc64dc849161715"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "json",
+          "prompt_tokens": 9662,
+          "completion_tokens": 128,
+          "sha256": "c083d14c9f9905537b7a5932a5667c5ea340c85e49e2d8edcb416a6870e62117"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "prose",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "54b8ec4b650c5dc46dc5c6770337cd1140ad1408ae3574305307bb093c517859"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "code",
+          "prompt_tokens": 9648,
+          "completion_tokens": 128,
+          "sha256": "19ab8097aa2604cfd9dadda1b125843c54122dcd458b439b6f976b631214ea60"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "agentic",
+          "prompt_tokens": 9667,
+          "completion_tokens": 128,
+          "sha256": "efa8efa9d7a1647aa37c75e7d977f629268b22eda1d9ca0b594a54839de8da3a"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "json",
+          "prompt_tokens": 9662,
+          "completion_tokens": 128,
+          "sha256": "70eaba564da095c7503a58593667feffe888d3658d39d7ece641a292b4b35f49"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "prose",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "dcdeb827e05d43626018fe14b355fac2920a22369e9a8b9dfe4c9e68968e14fb"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "code",
+          "prompt_tokens": 9648,
+          "completion_tokens": 128,
+          "sha256": "6a8a33ed02a0b20000554a759960221e8558a89fbca3cb4af10806e691e5efc3"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "agentic",
+          "prompt_tokens": 9667,
+          "completion_tokens": 128,
+          "sha256": "4e0469893d063a65ca9418475479278d17a6dc329fab463e5a11038928ffde19"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "json",
+          "prompt_tokens": 9662,
+          "completion_tokens": 128,
+          "sha256": "c15a89b2b907105915dc6a4e08237cd4f5bbdf1dc3f61e755397310ebbb9f026"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "prose",
+          "prompt_tokens": 9651,
+          "completion_tokens": 128,
+          "sha256": "7d67bdd728b43d11501008ae6a04938c7864df89f56b9ab66f621bbc3f6cc050"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "code",
+          "prompt_tokens": 9648,
+          "completion_tokens": 128,
+          "sha256": "ba7ace4dde8b74964a8da54d29eb1631503e8b8c35204a0061115b1c15726676"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "agentic",
+          "prompt_tokens": 9667,
+          "completion_tokens": 128,
+          "sha256": "97c70f7b87d1aaa1db67c2a7b0a6515f773f4cb02a5fa8fe16ba8108e7def939"
+        },
+        {
+          "job": "a08ba12e84",
+          "task": "json",
+          "prompt_tokens": 9662,
+          "completion_tokens": 128,
+          "sha256": "a2f1fee89490057598814554f4f4012682ef41544e2fa86b05e86e1277cb9ebc"
+        }
+      ]
+    },
+    {
+      "suite": "distinct",
+      "limit": 128,
+      "thinking": false,
+      "lines": 1400,
+      "requests": [
+        {
+          "job": "16bc04a335",
+          "task": "prose",
+          "prompt_tokens": 34451,
+          "completion_tokens": 128,
+          "sha256": "6a04f52e9be252753ec56e6232080ca32c3bc29c3b30fbc723c529c37de3274a"
+        }
+      ]
+    },
+    {
+      "suite": "distinct",
+      "limit": 128,
+      "thinking": false,
+      "lines": 1400,
+      "requests": [
+        {
+          "job": "8ff90e51d8",
+          "task": "prose",
+          "prompt_tokens": 34453,
+          "completion_tokens": 128,
+          "sha256": "08ec5d13865fe789c1bc6b92801f09ee351e435f0e56c3e5dd6e2ff745da5356"
+        },
+        {
+          "job": "e6390a9766",
+          "task": "code",
+          "prompt_tokens": 34448,
+          "completion_tokens": 128,
+          "sha256": "a35611b389ea9c03bb6aa9068deca9fe0d5f1a568dab8a31a18189f488c20744"
+        },
+        {
+          "job": "33376ec2fe",
+          "task": "agentic",
+          "prompt_tokens": 34467,
+          "completion_tokens": 128,
+          "sha256": "a7a986e6e71b62657fb5b3f11735caf500c35887782b42b56b2350908f0e1e6a"
+        },
+        {
+          "job": "6acacce471",
+          "task": "json",
+          "prompt_tokens": 34462,
+          "completion_tokens": 128,
+          "sha256": "55e4315a8844e668d97f2d14e0e82ddad8ada4f5e715a37b6e8bc5c51bba018f"
+        }
+      ]
+    },
+    {
+      "suite": "queue",
+      "limit": 160,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "5b27931903",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "18f3c5bb3294f466058e9279408630b5986cba5d4c16c0900422fea8e1c5c124"
+        },
+        {
+          "job": "e31c754ea1",
+          "task": "code",
+          "prompt_tokens": 48,
+          "completion_tokens": 160,
+          "sha256": "eab93fe020eeb5b3e9507aaada044b9f03fd2b304b5e441b92f51222aed4b71a"
+        },
+        {
+          "job": "6f3a1b22f8",
+          "task": "agentic",
+          "prompt_tokens": 71,
+          "completion_tokens": 160,
+          "sha256": "0b66bc07c64aa84594761a4101873985873f5024d2db76fdfef2d3f221acfb2b"
+        },
+        {
+          "job": "71b7956e45",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "bf5c4c4c4a2e23c61430dbb57a0176a02f632782d99f0e9271c7699b8fb616ac"
+        },
+        {
+          "job": "1e0773fade",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 160,
+          "sha256": "f85ab03cc4955a340ef64691e12b9bb424d37ebb4d0edaa3b0cbfb28610ae182"
+        },
+        {
+          "job": "7accd13fef",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "53853c19de7f7b99cbfbcc6b6f8744fe00f3cd07ef21c71b651907c701cb9731"
+        },
+        {
+          "job": "6062ef62eb",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "68245d62dc305bba8dd9a186a5a24253956c5536066052ccda27fcd9fe699412"
+        },
+        {
+          "job": "9711c24799",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 160,
+          "sha256": "a214fb4ae8084bc7af92a023a723279a7b1bd4a43d1f2a293659e1ace2ea9410"
+        },
+        {
+          "job": "cf0c2ff3ef",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 160,
+          "sha256": "f80cedd92408f51dc625c2e28865c4eeae437e9c76c48e143f0c7a7831b98f5b"
+        },
+        {
+          "job": "7f67ab97cf",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "dfadce71c0e747975d9af45f1d71703c6bf03e7c7d666e9ed5e91533ca0592f7"
+        },
+        {
+          "job": "55bafd3614",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 160,
+          "sha256": "4757877ae0b158847ca2ea2273717050dc30f06cb97174dfc337a5c93057888d"
+        },
+        {
+          "job": "9cbbdfa890",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "bf5c4c4c4a2e23c61430dbb57a0176a02f632782d99f0e9271c7699b8fb616ac"
+        },
+        {
+          "job": "cf59209bb0",
+          "task": "prose",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "5411a55c562eee9298e520b816d45892bd818bf250979d4d2abd78d0d151d12e"
+        },
+        {
+          "job": "3d6977d4eb",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "bbc1e5ac973955a1b96cbe523ff6d92c4362697d5ffc69c414addffbba8d0a66"
+        },
+        {
+          "job": "5351c326e8",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 160,
+          "sha256": "e3ca1f5cb568ee91eec7e050317fd75e2c0078c65a9dfeb9fbc1de13a1074d2f"
+        },
+        {
+          "job": "996dc841ff",
+          "task": "json",
+          "prompt_tokens": 61,
+          "completion_tokens": 160,
+          "sha256": "a37d0af378a204f972d255847e5dc3bc5d5ff40189268be02bb3a90b8a8bb538"
+        },
+        {
+          "job": "05c1cbcd47",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 160,
+          "sha256": "2bfe0a3340e0a288be65c674493bb9bf340a0ee7e5efb7e22090bd4d6466987c"
+        },
+        {
+          "job": "6f7e261da6",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "48b29c339d409640ae360454c876d48c53cec4c2685850a833cf23049a311e5b"
+        },
+        {
+          "job": "710296f333",
+          "task": "agentic",
+          "prompt_tokens": 66,
+          "completion_tokens": 160,
+          "sha256": "51903051f5b1856004edd3ef5ddf34748943eae5da1b306e5cbf108278d91fab"
+        },
+        {
+          "job": "6a8ac12e96",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 160,
+          "sha256": "a8d63db949c79fe6527f24905bfaf9df39970a734c4593c4407ab8c253fa5bd0"
+        },
+        {
+          "job": "7246167a03",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "22a55709b6ed640c6eeebd8d59c8d9730ddd2f92288716c350b5d51c7ecd8d66"
+        },
+        {
+          "job": "4f75150c92",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "de8a189df5359afcc54fa0cbf0816375db997ab04cc89b4fd681dc01abdbf078"
+        },
+        {
+          "job": "da80b7336c",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "0beb670e9254d56b587236ae04717ac13a82f43d4dc9f3bbd13ebb3ca841e567"
+        },
+        {
+          "job": "424645f4f0",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "a214fb4ae8084bc7af92a023a723279a7b1bd4a43d1f2a293659e1ace2ea9410"
+        }
+      ]
+    },
+    {
+      "suite": "queue",
+      "limit": 160,
+      "thinking": false,
+      "lines": 0,
+      "requests": [
+        {
+          "job": "b04612d67d",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "747f1dd28f8c8c01ef3b24fde5593c0c89e19b03d4f0f091ff06867ff577b71a"
+        },
+        {
+          "job": "c7b599d1b9",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "71fc3d05fde2f86b98f2087e9df64649d6ce76c4bd496e73d11a1a3d10f90957"
+        },
+        {
+          "job": "fe63fb00c4",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "689e97300d622bec21a934af5b9e83350f7b50793ec9ef75cdb49bc720d12767"
+        },
+        {
+          "job": "7f0652cf36",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "7fb8e3aee12c726efe632c3b5fbf580ea9d417d627d65fe46f40a2734b4d2a39"
+        },
+        {
+          "job": "4ae91616d2",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 160,
+          "sha256": "baa1ae4d9a5914954b254750da858e8cf8b2b0fa17a86efe3d0bff1d7e9f7c51"
+        },
+        {
+          "job": "e4f28fa3ee",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "e282a79ce18824f36a8e0bb0a2a9c5c4a77e4355cda55b22fbaba5634db82712"
+        },
+        {
+          "job": "c271346b57",
+          "task": "agentic",
+          "prompt_tokens": 66,
+          "completion_tokens": 160,
+          "sha256": "caf4f6e5d4b57ca78fc9af662c96494a49a9d2775da8c30c641b5ad7580d36c2"
+        },
+        {
+          "job": "4b425a26c8",
+          "task": "json",
+          "prompt_tokens": 64,
+          "completion_tokens": 160,
+          "sha256": "a8d63db949c79fe6527f24905bfaf9df39970a734c4593c4407ab8c253fa5bd0"
+        },
+        {
+          "job": "ff0fe23d66",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "3d147de9168d1077a937dc38df7a4d10f53b4d22bcb4d557e8a1a683c0b22996"
+        },
+        {
+          "job": "8b6306c030",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "29456efaebf43d8a35f8ec18feca02d4a0817e3a2a660ab719f408152e8a3f57"
+        },
+        {
+          "job": "64f5f8f18b",
+          "task": "agentic",
+          "prompt_tokens": 70,
+          "completion_tokens": 160,
+          "sha256": "3a3abbac881b7438c521ed3d96cefc86f7b90b405d07de60a18691290bf136fc"
+        },
+        {
+          "job": "fa2907f99a",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 160,
+          "sha256": "80110c0243584a4d4d1bbfead6de8ca3e2b4dbf09cea0a6cbe6e50f61e7db292"
+        },
+        {
+          "job": "b57bd1958e",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "f7ff40b404d4d0ce38d6ad131dc5dfc5bf0fc4b7f10c7327b59b88f320090311"
+        },
+        {
+          "job": "5cf36d2f28",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "c96e5fec6cc741fceb374eac053a0e28fc72eca550a1f4c01efdd995bda3a980"
+        },
+        {
+          "job": "2667118842",
+          "task": "agentic",
+          "prompt_tokens": 66,
+          "completion_tokens": 160,
+          "sha256": "12008b5df25bd4d31fe7b200528cd57d5f2bdfb693d30df260942acb05065ef4"
+        },
+        {
+          "job": "bfe4af2638",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 160,
+          "sha256": "b5628fcdb29233cb17eb579692e0c4eef445f4fc3ab153cc4e1bacae0c4a4718"
+        },
+        {
+          "job": "7e3627fed2",
+          "task": "prose",
+          "prompt_tokens": 52,
+          "completion_tokens": 160,
+          "sha256": "87312f9520fe0eeb6b56eb3cc4084c773eb24bae8a5419c3c5e7feae279ec177"
+        },
+        {
+          "job": "07c52d79bd",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "38f4d17246b99facbba46cd5d90599a5943dff3ea176751d7350f0b6064ef68c"
+        },
+        {
+          "job": "f9e44cab41",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "23469f91dea5546771a6cee4045521e36e318b1c4863efed44aede17973438ce"
+        },
+        {
+          "job": "2cf96e59dc",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "21cbdb8acd5da5ffe7190170f161abbd41f5516293e4cc2e3e9a9bb8505466e8"
+        },
+        {
+          "job": "c3a29c8e58",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 160,
+          "sha256": "fb0705e289dde17ec1074e4954810f16cea31252da11d1867c12e22e4d859ba2"
+        },
+        {
+          "job": "eafae3bf9c",
+          "task": "code",
+          "prompt_tokens": 49,
+          "completion_tokens": 160,
+          "sha256": "264abce1feeddd875030dde7f6a1104a31f60357b37c56bf8fda31daf36f256f"
+        },
+        {
+          "job": "dbf847c6a1",
+          "task": "agentic",
+          "prompt_tokens": 68,
+          "completion_tokens": 160,
+          "sha256": "edf1247f4e06916b5f47569aa551256896336043390ec93c5e2c2e2aa015acda"
+        },
+        {
+          "job": "72490e7df8",
+          "task": "json",
+          "prompt_tokens": 63,
+          "completion_tokens": 160,
+          "sha256": "0c4055ab2a80cbf81d51593cc615414c636d9df221cbb27f74d1e161da7a2d25"
+        },
+        {
+          "job": "f707b04b01",
+          "task": "prose",
+          "prompt_tokens": 51,
+          "completion_tokens": 160,
+          "sha256": "03d46370da5b9873086705c3bb7c71395ff45c00e15a348735f609c88a2b4112"
+        },
+        {
+          "job": "45ad73e6b8",
+          "task": "code",
+          "prompt_tokens": 50,
+          "completion_tokens": 160,
+          "sha256": "c979e4f44f48aaa0fa4ed6dc425522daccac612154e65a98ac8eafdf3c53fc69"
+        },
+        {
+          "job": "783b598fbb",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "409a2b213a71d30ddf884af57621f3bf65c75c80a8385348f2f082d74ff8c2c2"
+        },
+        {
+          "job": "073ba05429",
+          "task": "json",
+          "prompt_tokens": 61,
+          "completion_tokens": 160,
+          "sha256": "a214fb4ae8084bc7af92a023a723279a7b1bd4a43d1f2a293659e1ace2ea9410"
+        },
+        {
+          "job": "c8df79c0e7",
+          "task": "prose",
+          "prompt_tokens": 53,
+          "completion_tokens": 160,
+          "sha256": "128df37097435b660a709fc8e86f874fe5d6a143f8182bc4f900670af5f82150"
+        },
+        {
+          "job": "73920e3255",
+          "task": "code",
+          "prompt_tokens": 48,
+          "completion_tokens": 160,
+          "sha256": "48b29c339d409640ae360454c876d48c53cec4c2685850a833cf23049a311e5b"
+        },
+        {
+          "job": "a92b38bfbb",
+          "task": "agentic",
+          "prompt_tokens": 67,
+          "completion_tokens": 160,
+          "sha256": "214a5dd534a50a077ebef376fbad8fa6f2978223fbcbabdd218da2b631ed47fe"
+        },
+        {
+          "job": "e9d757c011",
+          "task": "json",
+          "prompt_tokens": 62,
+          "completion_tokens": 160,
+          "sha256": "f75dc4ba9f009577f73d6e2fb39c8a0700abd657bc7f4caeaa6eba9313c1c7cc"
+        }
+      ]
+    }
+  ]
+}
