@@ -1,5 +1,9 @@
 # deep-pico
 
+**[Four-node concurrent serving recipe](recipes/flash-1214/concurrent/)** · December 18, 2026
+
+On the same ten-slot layout, aggregate decode improved from 199.86 to 209.88 tokens/s with four clients and from 266.44 to 296.63 tokens/s with eight. All 91 benchmark streams matched. The [results and tradeoffs](recipes/flash-1214/concurrent/#results-on-december-18-2026) include warm long contexts and streaming pauses. The earlier 16-slot profile remains available below.
+
 Serve **DeepSeek-V4.1-Flash-1214** on four NVIDIA DGX Spark (GB10) machines. This fork adds a 16-slot serving profile, batches short prompts, reuses matching prompt prefixes and verifies speculative tokens with the main model.
 
 **[Build and serve on four Sparks](recipes/flash-1214/)** · [Measured results](recipes/flash-1214/performance.csv) · [Replay the tests](recipes/flash-1214/measure.py) · [Upstream README](UPSTREAM.md)

@@ -1,5 +1,7 @@
 # Flash-1214 on four DGX Sparks
 
+For the newer ten-slot profile, see the [concurrent serving recipe](concurrent/). It uses four-way decode context parallelism, sharded saved sessions and a 262,144-token output cap. The instructions below reproduce the earlier 16-slot profile.
+
 This is the December 15, 2026 recipe for [deep-pico](../../README.md). Run the commands in **Bash on rank 0**, the machine serving HTTP. The other three machines run ranks 1, 2 and 3. Use a dedicated service account on a trusted cluster.
 
 The profile has 16 slots, four for larger requests, a 1,048,576-token context ceiling and a 131,072-token generation ceiling. A request needs room for both input and output. Sixteen slots do not guarantee sixteen simultaneous million-token requests. The launcher reserves 6 GiB per rank for sessions and disables disk spill.
